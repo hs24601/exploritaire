@@ -11,7 +11,8 @@ import {
 } from '../rules/idle';
 import { EL_ICON, HandFace, IdleCard, SlimeBlob, handTip, needsText } from './IdleCard';
 
-const RATIO = 1.4;
+/** Playing cards are 63:88 (GAME.md). */
+const RATIO = 88 / 63;
 const FAN = 0.3;
 const GAP = 12;
 /** Kin name row over each foundation, and shift pips under it. */
@@ -144,7 +145,7 @@ export function IdleBoard({ state, onPlay, onDraw, onHand, onShelve }: Props) {
           const isTop = k === pile.length - 1;
           return (
             <div key={c.id} className={`vg-pile-card${isTop ? ' vg-pile-top' : ''}${isTop && shake === `pile-${i}` ? ' is-shake' : ''}${isTop && lifted('card', i) ? ' is-lifted' : ''}`}
-              style={{ ...size, top: k * step }} onPointerDown={isTop ? pressPile(i) : undefined}
+              style={{ ...size, top: k * step }} onPointerDown={isTop ? pressPile(i) : undefined} data-receipt-source={isTop ? `pile-${i}` : undefined}
               title={isTop && !c.hidden ? 'Tap or drag onto a foundation one rank away' : undefined} data-tooltip-action={isTop || undefined}>
               <IdleCard card={c} style={size} combat={combat} />
             </div>
@@ -157,32 +158,31 @@ export function IdleBoard({ state, onPlay, onDraw, onHand, onShelve }: Props) {
   const pop = (at: 'idea' | number) => state.pop && state.pop.at === at
     ? <span key={state.pop.id} className={`il-pop${state.pop.text.startsWith('−') ? ' is-strike' : ''}`}>{state.pop.text}</span> : null;
 
-  const ownerHead = (o: Owner) => {
-    const night = o !== 'hearth' && KIN[o].night;
-    const title = o === 'hearth'
-      ? `Hearth: fills in while fewer than two kin are awake. Pays plain yields${combat ? ` and strikes for ${ownerFights(o)}` : ''}. Every ${SHIFT} receipts it hands you a Sundial.`
-      : `${KIN[o].name} (${night ? 'night owl' : 'works by day'}): ${ELEMENT_NAME[KIN[o].likes]} pays double here${combat ? `; strikes for ${ownerFights(o)}` : ''}. Every ${SHIFT} receipts: +2 ${ELEMENT_NAME[KIN[o].likes]} and ${KIN[o].giftText}.`;
-    return (
-      <div className="il-fhead" style={{ height: HEAD_H }} title={title}>
-        {o === 'hearth' ? <span className="il-hearth-icon"><Icon name="flame" size={22} /></span> : <img className="il-kin-face" src={KIN[o].portrait} alt="" draggable={false} />}
-        <span className="il-fname">{ownerName(o)}</span>
-        {o !== 'hearth' && <Icon name={EL_ICON[KIN[o].likes]} size={18} className={`il-likes is-${KIN[o].likes}`} />}
-      </div>
-    );
-  };
+  const ownerTitle = (o: Owner) => o === 'hearth'
+    ? `Hearth: fills in while fewer than two kin are awake. Pays plain yields${combat ? ` and strikes for ${ownerFights(o)}` : ''}. Every ${SHIFT} receipts it hands you a Sundial.`
+    : `${KIN[o].name} (${KIN[o].night ? 'night owl' : 'works by day'}): ${ELEMENT_NAME[KIN[o].likes]} pays double here${combat ? `; strikes for ${ownerFights(o)}` : ''}. Every ${SHIFT} receipts: +2 ${ELEMENT_NAME[KIN[o].likes]} and ${KIN[o].giftText}.`;
 
+  // Portrait and shift pips sit inside the foundation's card frame (GAME.md: foundation sizing).
   const foundationView = (i: number) => {
     const f = state.foundations[i];
+    const o = f.owner;
     return (
-      <div key={f.owner} className="il-fcol" style={{ width: colW }}>
-        {ownerHead(f.owner)}
-        <div className={`vg-foundation il-foundation${isOver('foundation', i) ? ' is-over' : ''}`} data-drop="foundation" data-index={i} style={size}>
+      <div key={o} className="il-fcol" style={{ width: colW }}>
+        <div className="il-fhead" style={{ height: HEAD_H }} title={ownerTitle(o)}>
+          <span className="il-fname">{ownerName(o)}</span>
+          {o !== 'hearth' && <Icon name={EL_ICON[KIN[o].likes]} size={18} className={`il-likes is-${KIN[o].likes}`} />}
+        </div>
+        <div className={`vg-foundation il-foundation${isOver('foundation', i) ? ' is-over' : ''}`} data-drop="foundation" data-index={i} style={size} title={ownerTitle(o)}>
           {f.top ? <IdleCard key={f.top.id} card={f.top} style={size} className="is-landed is-foundation" /> : <WildSlot style={size} />}
+          <span className="il-fbadge" style={{ width: Math.round(w * 0.36), height: Math.round(w * 0.36) }} aria-hidden="true">
+            {o === 'hearth' ? <Icon name="flame" size={Math.round(w * 0.22)} /> : <img src={KIN[o].portrait} alt="" draggable={false} />}
+          </span>
+          <span className="il-shift" role="meter" aria-label={`Shift ${f.shift} of ${SHIFT}`} aria-valuenow={f.shift} aria-valuemin={0} aria-valuemax={SHIFT}>
+            {Array.from({ length: SHIFT }, (_, k) => <i key={k} className={k < f.shift ? 'is-filled' : undefined} />)}
+          </span>
           {pop(i)}
         </div>
-        <span className="il-shift" style={{ height: FOOT_H }} role="meter" aria-label={`Shift ${f.shift} of ${SHIFT}`} aria-valuenow={f.shift} aria-valuemin={0} aria-valuemax={SHIFT}>
-          {Array.from({ length: SHIFT }, (_, k) => <i key={k} className={k < f.shift ? 'is-filled' : undefined} />)}
-        </span>
+        <span style={{ height: FOOT_H }} />
       </div>
     );
   };
@@ -195,7 +195,7 @@ export function IdleBoard({ state, onPlay, onDraw, onHand, onShelve }: Props) {
           <div className="il-fhead is-idea" style={{ height: HEAD_H }}><Icon name="appeal" size={20} /><span className="il-fname">Idea</span></div>
           <div className={`il-idea-empty${isOver('idea-slot') ? ' is-over' : ''}`} data-drop="idea-slot" style={size}
             title="Drop an idea card here. It becomes a foundation; fill it and the kin build it.">
-            <span>Drop an idea</span>
+            <Icon name="appeal" size={Math.round(w * 0.3)} />
           </div>
           <span style={{ height: FOOT_H }} />
         </div>
@@ -265,10 +265,9 @@ export function IdleBoard({ state, onPlay, onDraw, onHand, onShelve }: Props) {
             {combat && slimeView()}
           </div>
           <div className="il-hand" style={{ minHeight: hh, gap: Math.round(GAP * 0.8) }} aria-label="Your hand">
-            {state.hand.length === 0 && <span className="il-hand-empty">Kin and events deal cards to your hand.</span>}
             {state.hand.map(c => (
               <div key={c.id} className={`il-hand-card${shake === `hand-${c.id}` ? ' is-shake' : ''}${lifted('hand', c.id) ? ' is-lifted' : ''}`}
-                style={{ width: hw, height: hh }} onPointerDown={pressHand(c)} title={handTip(c)} data-tooltip-action>
+                style={{ width: hw, height: hh }} onPointerDown={pressHand(c)} title={handTip(c)} data-tooltip-action data-receipt-source={`hand-${c.id}`}>
                 <HandFace card={c} style={{ width: hw, height: hh }} />
               </div>
             ))}

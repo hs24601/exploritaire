@@ -45,8 +45,8 @@
 .il-likes.is-food { color: var(--food); }
 .il-likes.is-stone { color: var(--stone); }
 .il-foundation { position: relative; }
-.il-shift { display: flex; align-items: center; justify-content: center; gap: 4px; }
-.il-shift i { width: 9px; height: 9px; border-radius: 50%; background: #0007; box-shadow: inset 0 0 0 1px #c9af7688; }
+.il-shift { position: absolute; z-index: 2; left: 50%; bottom: 5px; translate: -50% 0; display: flex; align-items: center; gap: 3px; padding: 3px 5px; border-radius: 999px; background: #121b20c8; pointer-events: none; }
+.il-shift i { width: 8px; height: 8px; border-radius: 50%; background: #0007; box-shadow: inset 0 0 0 1px #c9af7688; }
 .il-shift i.is-filled { background: var(--sun); box-shadow: 0 0 6px #f0bf5a88; }
 .il-cost-line { color: var(--sun); font-weight: 700; white-space: nowrap; line-height: 18px; }
 .il-cost-line.is-free { color: var(--good); }
@@ -100,7 +100,6 @@
 /* ---------- Hand ---------- */
 .il-hand { display: flex; align-items: center; justify-content: center; padding: 0 12px; position: relative; }
 .il-hand::before { content: ''; position: absolute; inset: -8px -6px; border-radius: 12px; background: #0000002a; box-shadow: inset 0 1px 0 #ffffff10; pointer-events: none; }
-.il-hand-empty { position: relative; color: #ffffffa0; }
 .il-hand-card { position: relative; cursor: grab; touch-action: none; transition: transform 120ms ease; }
 .il-hand-card:hover { transform: translateY(-4px); }
 .il-hand-card.is-lifted > .vg-card { opacity: 0.3; }
@@ -153,3 +152,24 @@
 .il-log p:first-child { color: var(--text); }
 .il-log p.is-good:first-child { color: #bfe8c8; }
 .il-log p.is-bad:first-child { color: #ffb4a8; }
+
+/* Kin portrait inside the foundation frame (top right; the rank keeps the top left). */
+.il-fbadge { position: absolute; z-index: 2; right: 5px; top: 5px; display: grid; place-items: center; overflow: hidden; border-radius: 50%;
+  background: #f3ede1; border: 2px solid #c9af76; box-shadow: 0 2px 4px #0006; pointer-events: none; color: #ffb36b; }
+.il-fbadge img { width: 100%; height: 100%; object-fit: cover; }
+.il-foundation .il-fbadge:has(svg) { background: #3a2518; border-color: #8c5a32; }
+
+/* Receipt flight clone (receiptFlight.ts). */
+.il-flight { position: fixed; z-index: 60; margin: 0; pointer-events: none; transform-origin: 0 0; }
+
+/* Scene title over the map: the shared village title treatment. */
+.il-scene-title { position: absolute; z-index: 6; left: 0; top: 0; padding: 6px 12px; pointer-events: none; }
+.il-scene-title h1 { font-size: clamp(22px, 2vw, 32px); }
+
+.il-auto { flex: none; touch-action: none; }
+.il-auto:active { background: color-mix(in srgb, var(--sun) 30%, var(--panel-2)); }
+
+@media (prefers-reduced-motion: reduce) {
+  .il-slime-blob.is-attacking, .il-kin-standee, .il-sleeper i, .il-pop, .vg-card.is-landed { animation: none; }
+  .il-hand-card, .il-shade, .il-table, .il-app { transition: none; }
+}

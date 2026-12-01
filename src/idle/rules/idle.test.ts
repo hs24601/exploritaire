@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  BUILDINGS, DAY_MINUTES, HAND_MAX, SHIFT, TIME, canPlayPile, drawTo, isRun, newGame, owners, phaseAt, playHand, playPile,
+  BUILDINGS, DAY_MINUTES, HAND_MAX, SHIFT, TIME, canPlayPile, drawTo, isRun, newGame, owners, phaseAt, planReceipts, playHand, playPile,
   type ICard, type IdleState, type Rank,
 } from './idle';
 
@@ -130,5 +130,32 @@ describe('idle golf', () => {
     expect(isRun([3, 4, 5, 6] as Rank[], 4)).toBe(true);
     expect(isRun([2, 1, 13, 12] as Rank[], 4)).toBe(true);
     expect(isRun([3, 4, 3, 4] as Rank[], 4)).toBe(false);
+  });
+});
+
+describe('Ctrl auto-solve plan', () => {
+  it('finds the longest chain of known receipts', () => {
+    const s = table({
+      piles: [[card(1, 7), card(2, 6)], [card(3, 9), card(4, 4)]],
+      foundations: [{ owner: 'mochi', top: card(7, 5), shift: 0, recent: [] }],
+    });
+    // 6 then 7 (column 0), or 4 alone: the plan takes the longer line first.
+    const plan = planReceipts(s);
+    expect(plan.map(m => m.pile)).toEqual([0, 0]);
+  });
+
+  it('never plans through a face-down card or a slime', () => {
+    const s = table({
+      piles: [[card(1, 7), card(2, 6, 'wood', { hidden: true })], [card(3, 4, 'wood', { slime: true })]],
+      foundations: [{ owner: 'mochi', top: card(7, 5), shift: 0, recent: [] }],
+    });
+    expect(planReceipts(s)).toEqual([]);
+  });
+
+  it('stays fast on a full day deal', () => {
+    const s = newGame(99);
+    const t = performance.now();
+    planReceipts(s);
+    expect(performance.now() - t).toBeLessThan(250);
   });
 });

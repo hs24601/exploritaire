@@ -671,3 +671,84 @@ export function validSave(x: unknown): x is IdleState {
   return !!s && s.version === 1 && Array.isArray(s.piles) && Array.isArray(s.foundations) && Array.isArray(s.hand)
     && typeof s.minutes === 'number' && !!s.res && Array.isArray(s.goals);
 }
+
+// ---------- Ctrl auto-solve ----------
+
+export interface Receipt { pile: number; target: Target }
+
+const targetsOf = (s: IdleState): Target[] => [
+  ...s.foundations.map((_, index) => ({ kind: 'foundation' as const, index })),
+  ...(s.idea ? [{ kind: 'idea' as const }] : []),
+];
+
+/** The receipts a planning node can make: known (face-up) front cards onto any target, one per distinct target rank. */
+function receiptOptions(s: IdleState): Receipt[] {
+  const out: Receipt[] = [];
+  const targets = targetsOf(s);
+  for (let pile = 0; pile < s.piles.length; pile++) {
+    const seen = new Set<string>();
+    for (const target of targets) {
+      if (!canPlayPile(s, pile, target)) continue;
+      const top = targetTop(s, target);
+      // Kin foundations with the same top are interchangeable for the search, except for payout (scored below).
+      const key = `${target.kind}:${top ? top.rank : '*'}:${target.kind === 'foundation' ? payout(s, s.foundations[target.index].owner, pileTop(s.piles[pile])) : 0}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push({ pile, target });
+    }
+  }
+  return out;
+}
+
+/** Pure planning step: the card moves, nothing else (no clock, no redeals, no slime). */
+function planApply(s: IdleState, m: Receipt): IdleState {
+  const piles = s.piles.slice();
+  const pile = piles[m.pile].slice();
+  // A face-down card uncovered here stays unknown to the planner, so the line stops at it.
+  const card = pile.pop()!;
+  piles[m.pile] = pile;
+  if (m.target.kind === 'idea') return { ...s, piles, idea: { ...s.idea!, top: card } };
+  const foundations = s.foundations.slice();
+  foundations[m.target.index] = { ...foundations[m.target.index], top: card };
+  return { ...s, piles, foundations };
+}
+
+const planKey = (s: IdleState) => s.piles.map(p => { const t = pileTop(p); return t ? `${t.id}${t.hidden || t.slime ? 'x' : ''}` : '-'; }).join(',')
+  + '/' + s.foundations.map(f => f.top?.rank ?? '*').join(',') + '/' + (s.idea ? s.idea.top?.rank ?? '*' : '');
+
+/**
+ * The best known legal sequence of tableau receipts: the longest chain of face-up front
+ * cards (never stock draws or hand cards), preferring receipts that pay more. Bounded so it
+ * stays instant on a 7-column deal with three foundations.
+ */
+export function planReceipts(s: IdleState, limit = 12, budget = 6000): Receipt[] {
+  type Line = { moves: Receipt[]; pay: number };
+  const memo = new Map<string, Line>();
+  let nodes = 0;
+  const value = (node: IdleState, m: Receipt) => {
+    const card = pileTop(node.piles[m.pile]);
+    if (m.target.kind === 'idea') {
+      const need = BUILDINGS[node.idea!.building].needs[card.el] ?? 0;
+      return (node.idea!.got[card.el] ?? 0) < need ? 3 : 0.5;
+    }
+    return payout(node, node.foundations[m.target.index].owner, card);
+  };
+  // Longest line first; among equally long lines, the one that pays more.
+  const better = (a: Line, b: Line) => a.moves.length > b.moves.length || (a.moves.length === b.moves.length && a.pay > b.pay);
+  const search = (node: IdleState, remaining: number): Line => {
+    if (remaining === 0 || nodes > budget) return { moves: [], pay: 0 };
+    const key = `${remaining}|${planKey(node)}`;
+    const known = memo.get(key);
+    if (known) return known;
+    nodes += 1;
+    let best: Line = { moves: [], pay: 0 };
+    for (const m of receiptOptions(node)) {
+      const rest = search(planApply(node, m), remaining - 1);
+      const line = { moves: [m, ...rest.moves], pay: rest.pay + value(node, m) };
+      if (better(line, best)) best = line;
+    }
+    memo.set(key, best);
+    return best;
+  };
+  return search(s, limit).moves;
+}

@@ -1,16 +1,18 @@
 // Idle village golf (idle.html): an endless game of golf that powers an unattended
 // village. The table is on the left, the village it powers on the right.
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { DragLayer } from '../village/ui/drag';
 import { Icon } from '../village/ui/icons';
 import {
-  BUILDINGS, CYCLE, DAY_MINUTES, ELEMENTS, ELEMENT_NAME, KIN, awake, clockLabel, costText, dayOf, drawTo, goalText, newGame,
-  playHand, playPile, redeal, shelveIdea, validSave, type IdleState,
+  CYCLE, DAY_MINUTES, ELEMENTS, ELEMENT_NAME, clockLabel, dayOf, drawTo, goalText, newGame,
+  playHand, playPile, redeal, shelveIdea, validSave, type HandDrop, type IdleState, type Receipt, type Target,
 } from './rules/idle';
 import * as rules from './rules/idle';
 import { IdleBoard } from './ui/IdleBoard';
 import { IdleMap } from './ui/IdleMap';
 import { EL_ICON } from './ui/IdleCard';
+import { useIdleAutoSolve } from './ui/useIdleAutoSolve';
+import { cancelFlight, flyReceipt, targetSelector } from './ui/receiptFlight';
 
 const SAVE_KEY = 'exploritaire.idle.v1';
 
@@ -39,14 +41,24 @@ export function IdleApp() {
   const night = state.phase === 'night';
   const minuteOfDay = ((state.minutes % CYCLE) + CYCLE) % CYCLE;
   const phaseLeft = night ? CYCLE - minuteOfDay : DAY_MINUTES - minuteOfDay;
-  const c = state.construction;
-  const up = awake(state);
+
+  // Every accepted receipt flies its card (tap, drag, Ctrl and Auto alike), then the rules resolve at once.
+  const play = useCallback((pile: number, t: Target) => {
+    flyReceipt(`[data-receipt-source="pile-${pile}"]`, targetSelector(t));
+    setState(s => playPile(s, pile, t));
+  }, []);
+  const playCard = useCallback((id: number, d: HandDrop) => {
+    const card = state.hand.find(c => c.id === id);
+    if (card?.kind === 'number' && (d.kind === 'foundation' || d.kind === 'idea')) flyReceipt(`[data-receipt-source="hand-${id}"]`, targetSelector(d));
+    setState(s => playHand(s, id, d));
+  }, [state.hand]);
+  const auto = useIdleAutoSolve(state, menu, useCallback((m: Receipt) => play(m.pile, m.target), [play]));
+  useEffect(() => () => cancelFlight(), []);
 
   return (
     <DragLayer>
       <div className={`vg-app il-app${night ? ' is-night' : ''}`}>
         <header className="il-hud">
-          <div className="il-brand"><Icon name="village" size={22} /><span>Hollow</span></div>
           <div className="il-day">
             <span className="il-day-n">Day {dayOf(state.minutes)}</span>
             <span className="il-clock"><Icon name={night ? 'moon' : 'sun'} size={18} />{clockLabel(state.minutes)}</span>
@@ -62,6 +74,11 @@ export function IdleApp() {
               </span>
             ))}
           </div>
+          <button type="button" className="vg-iconbtn il-auto" data-auto-solve title="Auto: tap to play the best next card, hold to keep playing (or tap / hold Ctrl). Never draws."
+            aria-label="Auto-solve" onPointerDown={e => { e.currentTarget.setPointerCapture(e.pointerId); auto.press('pointer'); }}
+            onPointerUp={() => auto.release('pointer')} onPointerCancel={() => auto.release('pointer')} onLostPointerCapture={() => auto.release('pointer')}>
+            <Icon name="chain" size={20} />
+          </button>
           <div className="il-menu">
             <button type="button" className="vg-iconbtn" aria-label="Menu" aria-expanded={menu} onClick={() => setMenu(!menu)}><Icon name="menu" /></button>
             {menu && (
@@ -75,26 +92,14 @@ export function IdleApp() {
         <main className="il-main">
           <section className="il-table" aria-label="Golf table">
             <IdleBoard state={state}
-              onPlay={(i, t) => setState(s => playPile(s, i, t))}
+              onPlay={play}
               onDraw={t => setState(s => (s.stock.length ? drawTo(s, t) : redeal(s)))}
-              onHand={(id, d) => setState(s => playHand(s, id, d))}
+              onHand={playCard}
               onShelve={() => setState(shelveIdea)} />
           </section>
 
           <aside className="il-side">
             <IdleMap state={state} />
-            <div className="il-panel il-village">
-              <div className="il-panel-head"><h2>Village</h2><span className="il-meta">{state.kin.length} kin · {state.buildings.length} built</span></div>
-              <p className="il-line">
-                <Icon name={night ? 'moon' : 'sun'} size={18} />
-                {up.length ? `${up.map(k => KIN[k].name).join(' and ')} at work` : 'Everyone is asleep: the Hearth keeps the table'}
-              </p>
-              <p className="il-line">
-                <Icon name="village" size={18} />
-                {c ? (c.paid ? `Building the ${BUILDINGS[c.building].name}: ${Math.ceil(c.left / 60)}h left` : `${BUILDINGS[c.building].name} waits for ${costText(BUILDINGS[c.building].cost)}`)
-                  : state.idea ? `Idea on the table: ${BUILDINGS[state.idea.building].name}` : 'No building planned'}
-              </p>
-            </div>
             <div className="il-panel il-charter">
               <div className="il-panel-head"><h2>Charter</h2><span className="il-meta">today</span></div>
               <ul>

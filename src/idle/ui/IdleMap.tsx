@@ -88,6 +88,7 @@ export function IdleMap({ state }: { state: IdleState }) {
             </span>
           ))}
           {state.combat && <span className="il-map-slime" style={pos(GATE.x + 0.15, GATE.y - 0.1, 0.8)} title="A slime is attacking the village"><SlimeBlob className="is-attacking" /></span>}
+          <header className="vg-scene-title il-scene-title"><h1><em>Hollow</em></h1></header>
           <div className="il-shade" style={{ background: `rgba(${a.shade.r}, ${a.shade.g}, ${a.shade.b}, ${dark.toFixed(3)})` }} aria-hidden="true" />
           {state.phase === 'night' && <div className="il-fireglow" style={{ ...pos(SAPLING.x - 1.5, SAPLING.y - 1, 1), width: tile * 4, height: tile * 3 }} aria-hidden="true" />}
         </div>

@@ -15,7 +15,7 @@ fs.mkdirSync(out, { recursive: true });
 const SIZES = [{ name: '1912', width: 1912, height: 914 }, { name: '1280', width: 1280, height: 720 }];
 // The log is a fading ticker (masked on purpose), so it is left out of the clip check.
 const PARTS = ['.il-hud', '.il-brand', '.il-day', '.il-stores', '.vg-store', '.il-table', '.il-side', '.il-map-wrap', '.il-map', '.il-panel-head',
-  '.il-line', '.il-charter li', '.il-tableau', '.il-playrow', '.il-fcol', '.il-fhead', '.il-fname', '.il-shift', '.il-needs', '.il-hp',
+  '.il-charter li', '.il-fbadge', '.il-scene-title', '.il-tableau', '.il-playrow', '.il-fcol', '.il-fhead', '.il-fname', '.il-shift', '.il-needs', '.il-hp',
   '.il-hand', '.il-hand-card', '.il-hand-name', '.il-cost-line'].join(', ');
 
 const SCENES = {
@@ -85,6 +85,24 @@ const SCENES = {
   const draws = await page.evaluate(() => window.__idle.state.draws);
   await drag(page.locator('.il-stock'), page.locator('.il-foundation').nth(1));
   if (await page.evaluate(() => window.__idle.state.draws) !== draws + 1) defects.push('drag: the stock did not turn onto Banks');
+  // Ctrl auto-solve: a tap plays exactly one receipt, a hold keeps playing; flights clean up.
+  const planned = () => page.evaluate(() => window.__idle.rules.planReceipts(window.__idle.state).length);
+  const receipts = () => page.evaluate(() => window.__idle.state.receipts);
+  if (await planned() > 0) {
+    const r0 = await receipts();
+    await page.keyboard.down('Control'); await page.waitForTimeout(60); await page.keyboard.up('Control');
+    await page.waitForTimeout(500);
+    if (await receipts() !== r0 + 1) defects.push(`ctrl: a tap played ${(await receipts()) - r0} receipts, not 1`);
+  } else defects.push('ctrl: no planned receipt to test the tap');
+  if (await planned() > 1) {
+    const r0 = await receipts();
+    await page.keyboard.down('Control'); await page.waitForTimeout(1400); await page.keyboard.up('Control');
+    await page.waitForTimeout(300);
+    if (await receipts() < r0 + 2) defects.push('ctrl: holding Ctrl did not keep playing');
+  }
+  await page.waitForTimeout(400);
+  if (await page.locator('.il-flight').count()) defects.push('flight: a receipt flight clone was left behind');
+  await page.screenshot({ path: path.join(out, 'after-ctrl-1280.png') });
   await browser.close();
   console.log(defects.length ? defects.join('\n') : 'idle layout: no defects');
   process.exit(defects.length ? 1 : 0);
