@@ -4,6 +4,10 @@
 
 - Village world travel: in `village.html` and `?iso`, selected kin and parties walk along the shortest available route between tile centers. Routes skirt water, locked fog, and occupied building and landmark tiles. The Curious Sapling, unlocked biomes, and den worksites can be destinations for their existing interactions, which open on arrival. Reduced motion resolves the same route immediately.
 
+- Idle village golf (`idle.html`, Eric, 2026-12-01): the village takes more of the screen than the table. Kin choose their own work from the village's needs, likes, weather and crew combos, largely outside the player's control. Each deal is siloed to one worksite and its crew: berries, wood, fish and stone never share a deal (see docs/research/idle-silo-sim.md). Every kin on a site adds a foundation. A crew plays until its stock is spent, which uses up their daylight. The table then moves on to the next site by itself, so time passes in chunks, not per receipt. Stock comes from the site, the kin (stamina, hunger, trait levels), buildings, weather and crew combos. Kin level a trait at a site from their receipts (+1 stock per level). Tune for run-ons over dead deals. The kin on the map act out every receipt at the table's site.
+
+- Future enhancement, not in the slice (Eric, 2026-12-01): idle fallback. If the player steps away, the auto-solver works shifts slowly so the village keeps going; hands-on play stays the multiplier.
+
 - Village scene titles (standing rule): use Aspen Grove's shared title treatment by default. Set the name in a warm serif with gold italic emphasis, a fading gold underline, and a soft shadow directly over the scene. Show the scene name without instructional copy unless explicitly requested.
 
 - Village scene depth (standing rule): follow Aspen Grove's foreshortening for painted relief. Anchor props to the ground in staggered depth bands, with smaller and softer objects near the horizon and larger objects toward the foreground. Vary the spacing and size within bands. Keep puzzle cards readable and interactive over the scenery.
