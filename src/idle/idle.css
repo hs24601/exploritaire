@@ -21,11 +21,11 @@
 .il-menu { position: relative; flex: none; }
 .il-menu-pop { position: absolute; right: 0; top: calc(100% + 6px); z-index: 30; padding: 8px; border-radius: 10px; background: var(--panel-2); border: 1px solid var(--line-2); box-shadow: 0 10px 24px #0008; white-space: nowrap; }
 
-/* ---------- Main: the village leads, the worksite table sits beside it ---------- */
-.il-main { display: grid; grid-template-columns: minmax(0, 1.75fr) minmax(340px, 1fr); gap: 14px; min-height: 0; }
+/* ---------- Main: the worksite table on the left, the larger village on the right ---------- */
+.il-main { display: grid; grid-template-columns: minmax(340px, 1fr) minmax(0, 1.75fr); gap: 14px; min-height: 0; }
 .il-village { display: flex; flex-direction: column; gap: 10px; min-width: 0; min-height: 0; }
 .il-under { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); gap: 10px; flex: none; height: 112px; min-height: 0; }
-.il-table { display: flex; flex-direction: column; gap: 8px; min-width: 0; min-height: 0; }
+.il-table { order: -1; display: flex; flex-direction: column; gap: 8px; min-width: 0; min-height: 0; }
 .il-table-head { display: flex; align-items: center; gap: 10px; min-width: 0; height: 34px; flex: none; }
 .il-site-title { display: inline-flex; align-items: center; gap: 8px; font: 700 22px/1 var(--font-card); color: var(--sun); white-space: nowrap; flex: none; }
 .is-night .il-site-title { color: var(--night); }
@@ -250,7 +250,7 @@
 }
 
 /* Board extras: trait stars, stock count, idea progress, spent stock, ideas for another site. */
-.il-trait { position: absolute; z-index: 2; left: 50%; top: 4px; translate: -50% 0; padding: 0 5px; border-radius: 999px; background: #121b20c8; color: var(--sun); line-height: 18px; pointer-events: none; }
+.il-trait { position: absolute; z-index: 2; left: 50%; bottom: 24px; translate: -50% 0; padding: 0 5px; border-radius: 999px; background: #121b20c8; color: var(--sun); line-height: 18px; pointer-events: none; }
 .il-felt.is-over .il-board { filter: brightness(0.6) saturate(0.7); transition: filter 300ms ease; }
 .il-stock-n { position: absolute; z-index: 2; right: 5px; bottom: 5px; min-width: 24px; padding: 0 5px; border-radius: 999px; background: #000a; color: #fff; font-weight: 800; text-align: center; line-height: 20px; pointer-events: none; }
 .il-stock-empty { opacity: 0.5; }
@@ -263,4 +263,4 @@
 /* Slime HP inside the threat frame. */
 .il-threat { position: relative; }
 .il-threat .il-hp { position: absolute; left: 7px; right: 7px; bottom: 6px; width: auto; }
-@media (max-width: 900px) { .il-main { grid-template-columns: minmax(0, 1.3fr) minmax(320px, 1fr); } .il-agenda { display: none; } }
+@media (max-width: 900px) { .il-main { grid-template-columns: minmax(320px, 1fr) minmax(0, 1.3fr); } .il-agenda { display: none; } }
