@@ -13,3 +13,5 @@
 .musical-tableaus .combat-sandbox .battle-field__team[data-team='party'] .fast-swipes-support-slot .battle-field__foundation[data-fast-swipes-support-target]{box-sizing:border-box;padding:0;width:calc(clamp(126px,18vw,176px) * .8);height:auto;min-height:0;aspect-ratio:88/63;margin:0 auto;gap:4px}
 .musical-tableaus .fast-swipes-support-slot [data-fast-swipes-support-target]>span:first-child{font-size:24px}
 .musical-tableaus .fast-swipes-support-slot [data-fast-swipes-support-target]>span:last-child{font-size:11px;text-align:center}
+
+@media (hover:hover) and (pointer:fine){.musical-summon-hand:hover{scale:1.08;transform-origin:center bottom}}

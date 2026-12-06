@@ -165,7 +165,7 @@ export function startStellarCombat() {
   addEventListener('blur',stopAuto);document.addEventListener('visibilitychange',()=>{if(document.hidden)stopAuto();});
   const mount = () => {
     grid = mountGridTableau({
-      stage, board, padding: 36, maxScale: 1.35, onCard,...(fullGrid?{pathField:true,anyReach:()=>reach==='any'}:{denseBackfill:true,stockReselect:true}),
+      stage, board, opaqueOverlaps: true, padding: 36, maxScale: 1.35, onCard,...(fullGrid?{pathField:true,anyReach:()=>reach==='any'}:{denseBackfill:true,stockReselect:true}),
       paused: () => over,
       onRender: (view: GridRender) => {
         root.dataset.phase=view.phase;

@@ -85,8 +85,8 @@ const groundCache = new Map<string, HTMLCanvasElement>();
 const fogCache = new Map<string, HTMLCanvasElement>();
 
 /** The painted ground for the whole grid at `t` pixels per tile. */
-export function bakeGround(t: number): HTMLCanvasElement {
-  const key = `${t}:${images.size}`;
+export function bakeGround(t: number, showWorksites = true): HTMLCanvasElement {
+  const key = `${t}:${images.size}:${showWorksites}`;
   const hit = groundCache.get(key);
   if (hit) return hit;
   const W = MAP_COLS * t, H = MAP_ROWS * t;
@@ -116,14 +116,16 @@ export function bakeGround(t: number): HTMLCanvasElement {
     const f = k / 12, x = (GATE.x + 0.15 + f * 2.8) * t, y = (GATE.y + 0.55 - f * 1.1 + Math.sin(f * 5) * 0.12) * t;
     stamp(ctx, 'dirt', 200 + k, x, y, t * 0.75, t * 0.42, random() * 0.6, 0.5);
   }
-  // Feature washes under the paintings.
-  featureWash(ctx, FEATURES.forest.rect, t, 'woodland', 301, 5, 1);
-  featureWash(ctx, FEATURES.forest.rect, t, 'wine', 302, 1.2, 0.35);
-  featureWash(ctx, FEATURES.berries.rect, t, 'woodland', 311, 3, 0.9);
-  featureWash(ctx, FEATURES.berries.rect, t, 'wine', 312, 1.2, 0.5);
-  for (const id of ['forest', 'berries'] as const) drawFeatureArt(ctx, id, FEATURES[id].rect, t);
+  if (showWorksites) {
+    // Feature washes under the paintings.
+    featureWash(ctx, FEATURES.forest.rect, t, 'woodland', 301, 5, 1);
+    featureWash(ctx, FEATURES.forest.rect, t, 'wine', 302, 1.2, 0.35);
+    featureWash(ctx, FEATURES.berries.rect, t, 'woodland', 311, 3, 0.9);
+    featureWash(ctx, FEATURES.berries.rect, t, 'wine', 312, 1.2, 0.5);
+    for (const id of ['forest', 'berries'] as const) drawFeatureArt(ctx, id, FEATURES[id].rect, t);
+  }
   // Grass and litter on the open meadow only.
-  const open = (x: number, y: number) => !Object.values(FEATURES).some(f => x > f.rect.x - 0.1 && x < f.rect.x + f.rect.w + 0.1 && y > f.rect.y - 0.1 && y < f.rect.y + f.rect.h + 0.1);
+  const open = (x: number, y: number) => !showWorksites || !Object.values(FEATURES).some(f => x > f.rect.x - 0.1 && x < f.rect.x + f.rect.w + 0.1 && y > f.rect.y - 0.1 && y < f.rect.y + f.rect.h + 0.1);
   for (let i = 0; i < MAP_COLS * MAP_ROWS * 1.5; i++) {
     const gx = random() * MAP_COLS, gy = random() * MAP_ROWS;
     if (!open(gx, gy)) continue;

@@ -1,3 +1,6 @@
+import { HAND_CARD_SCALE } from '../components/handFan';
+import { arrangeReceiptTops, findReceiptDeal, hasColumnReceiptSequences } from '../components/receiptDeal';
+import { createSeededRandom } from '../proto/rules/setup';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
 import { Card } from '../components/Card';
@@ -502,16 +505,16 @@ const rankLabel = (rank: number) => {
   return String(rank);
 };
 
-const shuffle = <T,>(items: T[]) => {
+const shuffle = <T,>(items: T[], random = Math.random) => {
   const next = [...items];
   for (let i = next.length - 1; i > 0; i -= 1) {
-    const j = Math.floor(Math.random() * (i + 1));
+    const j = Math.floor(random() * (i + 1));
     [next[i], next[j]] = [next[j], next[i]];
   }
   return next;
 };
 
-const createDeck = (): CardType[] =>
+const createDeck = (random = Math.random): CardType[] =>
   shuffle(
     ELEMENTAL_SUITS.flatMap(({ suit, element }) =>
       Array.from({ length: 13 }, (_, index) => ({
@@ -521,7 +524,7 @@ const createDeck = (): CardType[] =>
         element,
         name: '',
       }))
-    )
+    ), random
   ).map((card, index) => ({
     ...card,
     id: `${card.id}-${index}`,
@@ -3359,19 +3362,32 @@ const setupGame = (): GolfGameState => {
   const starterPackBase = (isTutorialScenario || isRngScenario) ? createTutorialStarterPack(['Hero']) : createStarterPackCards();
   const enemyProfile = getEnemyProfile(isTutorialScenario ? GOLF_DEFAULT_ENEMY_PROFILE_ID : GOLF_DEFAULT_ENEMY_PROFILE_ID);
   const enemyPrime = createEnemyStockCard(enemyProfile.actor);
-  const deck = createDeck();
+  const activeStarterPackIndex = 0;
+  const playerStockCard = createStarterPackStockCard(starterPackBase[activeStarterPackIndex], activeStarterPackIndex);
+  const random = createSeededRandom(Math.floor(Math.random() * 0x100000000));
+  const layout = (deck: CardType[]) => {
+    const remaining = [...deck];
+    const tableau = Array.from({ length: TABLEAU_COLUMNS }, () =>
+      Array.from({ length: TABLEAU_ROWS }, () => drawCard(remaining)));
+    return { deck, remaining, tableau };
+  };
+  const opening = isTutorialScenario || isRngScenario ? null : findReceiptDeal(
+    () => layout(createDeck(random)),
+    ({ tableau }) => hasColumnReceiptSequences(tableau, playerStockCard, canPlayOnStock),
+    ({ deck }) => {
+      const tops = Array.from({ length: 4 }, (_, index) => deck.length - TABLEAU_ROWS * (index + 1));
+      arrangeReceiptTops(deck, tops, playerStockCard.rank);
+      return layout(deck);
+    },
+  );
   const tableau = isTutorialScenario
     ? createTutorialSlice01Tableau()
     : isRngScenario
       ? buildRngRescueTableau(true)
-      : Array.from({ length: TABLEAU_COLUMNS }, () =>
-          Array.from({ length: TABLEAU_ROWS }, () => drawCard(deck))
-        );
-  const benchSeed = drawCard(deck);
-  const activeStarterPackIndex = 0;
+      : opening!.tableau;
+  const benchSeed = drawCard(opening?.remaining ?? createDeck());
   const starterPackStoredAp = isTutorialScenario ? [0] : starterPackBase.map(() => 0);
   const starterPackUsed = starterPackBase.map((_, index) => index === activeStarterPackIndex);
-  const playerStockCard = createStarterPackStockCard(starterPackBase[activeStarterPackIndex], activeStarterPackIndex);
 
   return {
     biomeId: GOLF_DEFAULT_BIOME_ID,
@@ -4570,8 +4586,8 @@ const HandSlotCard = ({
     disabled={!interactive}
     className={`relative rounded-[16px] border p-0 overflow-hidden transition-[transform,colors] duration-150 ease-out origin-bottom ${
       canUse
-        ? 'border-game-teal/25 bg-black/45 hover:z-20 hover:scale-[1.5] hover:border-game-gold/45 hover:bg-black/65'
-        : 'cursor-not-allowed border-white/10 bg-black/45 hover:z-20 hover:scale-[1.5]'
+        ? 'border-game-teal/25 bg-black/45 [@media(hover:hover)_and_(pointer:fine)]:hover:z-20 [@media(hover:hover)_and_(pointer:fine)]:hover:scale-[1.08] hover:border-game-gold/45 hover:bg-black/65'
+        : 'cursor-not-allowed border-white/10 bg-black/45 [@media(hover:hover)_and_(pointer:fine)]:hover:z-20 [@media(hover:hover)_and_(pointer:fine)]:hover:scale-[1.08]'
     }`}
     style={{
       width: cardSize.width,
@@ -6165,13 +6181,10 @@ export const GolfGame = () => {
   );
   const primeVisualZoneWidth = Math.round(boardCardSize.width + Math.max(132, boardCardSize.width * 1.02));
   const benchActorZoneWidth = Math.round(boardCardSize.width + Math.max(72, boardCardSize.width * 0.5));
-  const handCardSize = useMemo(
-    () => ({
-      width: Math.max(44, Math.round(boardCardSize.width * 0.6)),
-      height: Math.max(64, Math.round(boardCardSize.height * 0.6)),
-    }),
-    [boardCardSize.height, boardCardSize.width]
-  );
+  const handCardSize = useMemo(() => {
+    const width = Math.max(44, Math.round(boardCardSize.width * 0.6)) * HAND_CARD_SCALE;
+    return { width, height: width * 88 / 63 };
+  }, [boardCardSize.width]);
   const indicatorSize = Math.max(14, Math.round(GOLF_ELEMENT_INDICATOR_SIZE * boardScale));
   const playerPeek = Math.max(4, Math.round(PLAYER_TURN_PEEK * boardScale));
   const enemyPeek = Math.max(4, Math.round(ENEMY_TURN_PEEK * boardScale));

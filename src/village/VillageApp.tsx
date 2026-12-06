@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useReducer, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react';
-import { clockLabel, DAY_CYCLE_MINUTES, durationLabel } from './rules/daylight';
+import { clockLabel, durationLabel } from './rules/daylight';
 import { canPlaceDevKin, dailyStamina, daylightLeft, denPlacementBlocker, loadGame, reduce, saveGame, surfaceUnlocked, type GameState } from './rules/game';
 import { SURFACE_ORDER, type SurfaceId } from './rules/surfaces';
 import { FEATURES, SAPLING, featureAt, tileAt, tileIndex } from './rules/map';
@@ -8,6 +8,7 @@ import { KIN, RANKS, appeal, dayLength, placementPreview, type BuildingId, type 
 import { DragLayer, useDrag } from './ui/drag';
 import { InspectCard, KinPane, PlacingCard } from './ui/Drawer';
 import { Icon } from './ui/icons';
+import { TimeOfDayTrack } from './ui/TimeOfDayTrack';
 import { useMeasure, useStageLayout } from './ui/layout';
 
 import { KinStack, type Aim } from './ui/MapView';
@@ -34,10 +35,7 @@ function VillageHud({ game, hudRef, onRest, onMenu, onTime, viewToggle }: { game
   onRest: () => void; onMenu: () => void; onTime?: (minutes: number) => void; viewToggle?: ReactNode }) {
   const len = dayLength(game.village);
   const left = daylightLeft(game);
-  const cycleEnd = DAY_CYCLE_MINUTES - 1;
-  const minutes = Math.min(game.minutes, cycleEnd);
   const timeLabel = clockLabel(game.minutes);
-  const trackStyle = { '--dusk-position': `${100 * len / cycleEnd}%`, '--clock-position': minutes / cycleEnd } as CSSProperties;
   const r = game.village.resources;
   return (
     <header className="vg-hud" ref={hudRef} aria-label="Hollow status and controls">
@@ -47,14 +45,7 @@ function VillageHud({ game, hudRef, onRest, onMenu, onTime, viewToggle }: { game
           <span className="vg-clock" title="Current time in Hollow"><Icon name={left > 120 ? 'sun' : 'moon'} size={18} />{timeLabel}</span>
           <span className="vg-left">{durationLabel(left)} of light</span>
         </div>
-        {onTime ? <div className="vg-sun" style={trackStyle}>
-          <input className="vg-time-scrubber" type="range" min={0} max={cycleEnd} value={minutes}
-            aria-label="Time of day" aria-valuetext={timeLabel} title="Drag to set the clock from dawn through the night" data-touch-hold
-            onChange={event => onTime(event.currentTarget.valueAsNumber)} />
-        </div> : <div className="vg-sun" role="meter" aria-label="Time of day" aria-valuemin={0} aria-valuemax={cycleEnd}
-          aria-valuenow={minutes} aria-valuetext={timeLabel} style={trackStyle}>
-          <i className="vg-time-marker" aria-hidden="true" />
-        </div>}
+        <TimeOfDayTrack minutes={game.minutes} daylight={len} onTime={onTime} />
       </div>
       <div className="vg-stores">
         <span className="vg-store is-lumber" title="Lumber"><Icon name="lumber" size={18} /><b>{r.lumber}</b></span>

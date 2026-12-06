@@ -1,10 +1,11 @@
-import { useMemo, type CSSProperties } from 'react';
+import { useMemo, type CSSProperties, type ReactNode } from 'react';
 import type { GameState } from '../rules/game';
 import { rng } from '../rules/golf';
 import { dayLength } from '../rules/village';
 import { DAY_CYCLE_MINUTES } from '../rules/daylight';
 
 export type PuzzleClock = Pick<GameState, 'day' | 'minutes' | 'night' | 'village'>;
+type AtmosphereClock = PuzzleClock | { day: number; minutes: number; night: boolean; daylight: number };
 const TWILIGHT_MINUTES = 120;
 
 const starRandom = rng(426);
@@ -37,14 +38,15 @@ function paintClouds(day: number) {
   });
 }
 
-export function PuzzleAtmosphere({ clock, terrainStyle, aspen = false, shiftX = 0, shiftY = 0 }: {
-  clock: PuzzleClock; terrainStyle?: CSSProperties; aspen?: boolean; shiftX?: number; shiftY?: number;
+export function PuzzleAtmosphere({ clock, terrainStyle, aspen = false, shiftX = 0, shiftY = 0, children }: {
+  clock: AtmosphereClock; terrainStyle?: CSSProperties; aspen?: boolean; shiftX?: number; shiftY?: number;
+  children?: ReactNode;
 }) {
   // The previous day's clouds can still be crossing the sky at dawn.
   const clouds = useMemo(() => [...paintClouds(clock.day - 1), ...paintClouds(clock.day)]
     .sort((a, b) => a.depth - b.depth), [clock.day]);
   const skyTime = (clock.day - 1) * DAY_CYCLE_MINUTES + clock.minutes;
-  const daylight = dayLength(clock.village);
+  const daylight = 'daylight' in clock ? clock.daylight : dayLength(clock.village);
   const progress = Math.max(0, Math.min(1, clock.minutes / daylight));
   const night = !!clock.night || clock.minutes >= daylight;
   const nightProgress = Math.max(0, Math.min(1, (clock.minutes - daylight) / (DAY_CYCLE_MINUTES - daylight)));
@@ -87,6 +89,7 @@ export function PuzzleAtmosphere({ clock, terrainStyle, aspen = false, shiftX = 
     </div>
     <div className={`vg-puzzle-ground${aspen ? ' vg-aspen-ground' : ''}`} style={terrainStyle} />
     <div className="vg-puzzle-ridge" />
+    {children}
     <div className="vg-puzzle-mist" />
   </div>;
 }

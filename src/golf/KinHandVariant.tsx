@@ -1,3 +1,4 @@
+import { HAND_CARD_SCALE } from '../components/handFan';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Callout } from '../components/Callout';
 import { AbilityApBar } from '../components/combat/AbilityApBar';
@@ -2136,15 +2137,17 @@ export function KinHandVariant() {
   const supportCardHeight = Math.round((supportBaseCardHeight / supportBaseCardWidth) * supportCardWidth);
   const foundationCardWidth = Math.round(supportCardWidth * 1.2);
   const foundationCardHeight = Math.round(supportCardHeight * 1.2);
+  const handCardWidth = supportCardWidth * HAND_CARD_SCALE;
+  const handCardHeight = handCardWidth * 88 / 63;
   const handFloatAmplitude = foundationCompact ? 8 : 10;
-  const handRowGap = clampNumber(Math.round(supportCardWidth * 0.16), 8, foundationCompact ? 12 : 16);
-  const handRailPaddingX = Math.max(18, Math.round(supportCardWidth * 0.3));
+  const handRowGap = clampNumber(Math.round(handCardWidth * 0.16), 8, foundationCompact ? 12 : 16);
+  const handRailPaddingX = Math.max(18, Math.round(handCardWidth * 0.3));
   const handRailWidth = Math.max(
-    supportCardWidth,
-    (state.hand.length * supportCardWidth) + (Math.max(0, state.hand.length - 1) * handRowGap),
+    handCardWidth,
+    (state.hand.length * handCardWidth) + (Math.max(0, state.hand.length - 1) * handRowGap),
   );
   const handRailCanvasWidth = handRailWidth + (handRailPaddingX * 2);
-  const handRailHeight = supportCardHeight + (handFloatAmplitude * 2);
+  const handRailHeight = handCardHeight + (handFloatAmplitude * 2);
   const handMaxOverlayWidth = Math.max(260, viewport.width - (isCompactViewport ? 20 : 56));
   const handOverlayScale = Math.min(1, handMaxOverlayWidth / Math.max(handRailCanvasWidth, 1));
   const handBottomSafeInset = isCompactViewport ? 18 : 24;
@@ -3957,17 +3960,17 @@ export function KinHandVariant() {
           return (
             <div
               key={card.id}
-              className="shrink-0"
+              className="relative shrink-0 origin-bottom transition-[scale] motion-reduce:transition-none [@media(hover:hover)_and_(pointer:fine)]:hover:z-10 [@media(hover:hover)_and_(pointer:fine)]:hover:scale-[1.08]"
               style={{
-                width: supportCardWidth,
-                height: supportCardHeight + (handFloatAmplitude * 2),
+                width: handCardWidth,
+                height: handCardHeight + (handFloatAmplitude * 2),
               }}
             >
               <ActorAbilityCard
                 abilityCard={resolvedAbilityCard}
                 mobile={foundationCompact}
-                width={supportCardWidth}
-                height={supportCardHeight}
+                width={handCardWidth}
+                height={handCardHeight}
                 showGolfValue={false}
                 buttonRef={(node) => {
                   supportCardRefs.current[card.id] = node;

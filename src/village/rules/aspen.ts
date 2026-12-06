@@ -1,6 +1,7 @@
 import { adjacent, rng, shuffledDeck, type Rank } from './golf';
 import { HERO_START, tileIndex } from './map';
 import { KIN } from './village';
+import { findReceiptDeal, hasReceiptSequences } from '../../components/receiptDeal';
 
 export const KIN_TOKENS = {
   mochi: KIN.mochi,
@@ -47,13 +48,11 @@ export function startingParties(): Party[] {
   return [{ tile: tileIndex(HERO_START.x, HERO_START.y), members: ['hero'] }];
 }
 
-export function dealAspen(seed: number, members: TokenKin[]): AspenRun {
-  const random = rng(seed);
+function aspenCandidate(random: () => number, members: TokenKin[], maxHp: number): AspenRun {
   const deck = shuffledDeck(random);
   const foundations = members.map(kin => ({ kin, rank: deck.pop()! }));
   const piles = Array.from({ length: 7 }, () => Array.from({ length: 4 }, () => deck.pop()!));
   // Seed a reachable felling route while keeping the remaining cards shuffled.
-  const maxHp = aspenMaxHp(seed);
   const columns = piles.map((_, i) => i).sort((a, b) => piles[a][0] - piles[b][0]);
   let rank = foundations[0].rank;
   for (let i = 0; i < maxHp; i++) {
@@ -61,6 +60,25 @@ export function dealAspen(seed: number, members: TokenKin[]): AspenRun {
     piles[columns[i % 7]][3 - Math.floor(i / 7)] = rank;
   }
   return { piles, foundations, stock: deck, hp: maxHp, maxHp, phase: 'standing' };
+}
+
+export function dealAspen(seed: number, members: TokenKin[]): AspenRun {
+  const random = rng(seed);
+  const maxHp = aspenMaxHp(seed);
+  return findReceiptDeal(() => aspenCandidate(random, members, maxHp),
+    run => hasReceiptSequences(run, function* (state) {
+      for (let pile = 0; pile < state.piles.length; pile++) {
+        for (let foundation = 0; foundation < state.foundations.length; foundation++) {
+          const next = aspenPlay(state, pile, foundation);
+          if (next !== state) yield next;
+        }
+      }
+    }), run => {
+      for (let i = 0; i < maxHp; i++) {
+        run.piles[i % 7][3 - Math.floor(i / 7)] = ((run.foundations[0].rank + i % 2) % 13 + 1) as Rank;
+      }
+      return run;
+    });
 }
 
 export function aspenAccepts(run: AspenRun, pile: number, foundation: number): boolean {

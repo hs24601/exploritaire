@@ -1,5 +1,5 @@
-// The worksite table: the active site's tableau, then the play row (stock, the crew's
-// foundations, the idea slot and any slime), then the hand. A compact panel beside the
+// The worksite table: the active site's tableau above the play row (the crew's
+// foundations, the idea slot and any slime), in a compact panel beside the
 // village. Cards are dragged (or tapped) onto a foundation. No legal-move highlights
 // (GAME.md): a wrong drop just shakes.
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent as RPointerEvent } from 'react';
@@ -8,29 +8,24 @@ import { Icon } from '../../village/ui/icons';
 import { BUILDING_ICON } from '../../village/ui/buildingArt';
 import {
   BUILDINGS, KIN, SHIFT_GIFT, SITES, canPlayPile, canUseHand, firstTarget, ideaHere, pileTop, traitLevel, traitName,
-  type HandCard, type HandDrop, type IdleState, type KinId, type Target,
+  type HandDrop, type IdleState, type KinId, type Target,
 } from '../rules/idle';
-import { HandFace, IdleCard, SITE_CLASS, SlimeBlob, handTip } from './IdleCard';
+import { IdleCard, SlimeBlob } from './IdleCard';
 
 /** Playing cards are 63:88 (GAME.md). */
 const RATIO = 88 / 63;
 const FAN = 0.3;
-const GAP = 8;
 const HEAD_H = 26;
-const FOOT_H = 18;
-const HAND_SCALE = 0.86;
-/** Hand cards keep their names readable at 16px. */
-const HAND_MIN_W = 66;
 const MAX_DEPTH = 4;
 const ROW_GAP = 6;
-const COL_PAD = 10;
-const COL_MIN = 76;
+const BOARD_GAP = 14;
+const COL_GAP = 4;
+const MIN_STEP = 18;
 
 interface Props {
   state: IdleState;
+  ripple?: boolean;
   onPlay: (pile: number, t: Target) => void;
-  onDraw: (t: Target) => void;
-  onHand: (id: number, drop: HandDrop) => void;
   onShelve: () => void;
 }
 
@@ -46,7 +41,7 @@ function useBox(ref: React.RefObject<HTMLElement | null>) {
   return box;
 }
 
-function dropOf(t: { drop: string; index: number }): HandDrop | null {
+export function dropOf(t: { drop: string; index: number }): HandDrop | null {
   switch (t.drop) {
     case 'foundation': return { kind: 'foundation', index: t.index };
     case 'idea': return { kind: 'idea' };
@@ -58,7 +53,7 @@ function dropOf(t: { drop: string; index: number }): HandDrop | null {
 }
 const asTarget = (d: HandDrop | null): Target | null => (d && (d.kind === 'foundation' || d.kind === 'idea') ? d : null);
 
-export function IdleBoard({ state, onPlay, onDraw, onHand, onShelve }: Props) {
+export function IdleBoard({ state, ripple, onPlay, onShelve }: Props) {
   const ref = useRef<HTMLDivElement>(null);
   const box = useBox(ref);
   const { begin, dragging, over } = useDrag();
@@ -72,20 +67,25 @@ export function IdleBoard({ state, onPlay, onDraw, onHand, onShelve }: Props) {
   const table = state.table;
   const combat = !!state.combat;
   const cols = table?.piles.length ?? 7;
-  const showIdea = !!table && (ideaHere(state) || (!state.idea && state.hand.some(h => h.kind === 'idea' && BUILDINGS[h.building].site === table.site)));
-  const slots = 1 + (table?.foundations.length ?? 1) + (showIdea ? 1 : 0) + (combat ? 1 : 0);
+  const showIdea = ideaHere(state) || state.hand.some(h => h.kind === 'idea' && canUseHand(state, h.id, { kind: 'idea-slot' }));
+  const slots = (table?.foundations.length ?? 0) + (showIdea ? 1 : 0) + (combat ? 1 : 0);
+  const gap = Math.min(8, box.w / 40);
+  const colPadding = Math.min(10, box.w / 32);
   const fitW = Math.min(
-    (box.w - (cols - 1) * GAP - 4) / cols,
-    (box.w - (slots - 1) * ROW_GAP - 4) / slots - COL_PAD,
+    (box.w - (cols - 1) * gap) / cols,
+    slots ? (box.w - (slots - 1) * ROW_GAP) / slots - colPadding : Infinity,
   );
-  const tall = RATIO * (1 + (MAX_DEPTH - 1) * FAN) + RATIO + RATIO * HAND_SCALE;
-  const fitH = (box.h - HEAD_H - FOOT_H - 2 * 12 - 16) / tall;
-  const w = Math.max(44, Math.min(112, Math.floor(Math.min(fitW, fitH))));
-  const h = Math.round(w * RATIO);
+  const stackSteps = MAX_DEPTH - 1;
+  const cardSpace = box.h - HEAD_H - COL_GAP - BOARD_GAP - 8;
+  const fitH = Math.min(
+    cardSpace / (RATIO * (2 + stackSteps * FAN)),
+    (cardSpace - stackSteps * MIN_STEP) / (2 * RATIO),
+  );
+  const w = Math.max(0, Math.min(112, Math.floor(Math.min(fitW, fitH))));
+  const h = w * RATIO;
   const size: CSSProperties = { width: w, height: h };
-  const hw = Math.max(HAND_MIN_W, Math.round(w * HAND_SCALE)), hh = Math.round(hw * RATIO);
-  const step = Math.max(h * FAN, 24);
-  const colW = Math.max(w + COL_PAD, COL_MIN);
+  const step = Math.max(h * FAN, MIN_STEP);
+  const colW = w + colPadding;
 
   const tryPile = (i: number, t: Target | null) => {
     if (t && canPlayPile(state, i, t)) onPlay(i, t);
@@ -94,32 +94,10 @@ export function IdleBoard({ state, onPlay, onDraw, onHand, onShelve }: Props) {
   const pressPile = (i: number) => (e: RPointerEvent) => {
     const card = table && pileTop(table.piles[i]);
     if (!card || card.hidden || card.slime) return;
-    begin(e, { kind: 'card', id: i, width: w, height: h, anchor: 'top-left', ghost: <IdleCard card={card} style={size} combat={combat} /> },
+    begin(e, { kind: 'card', id: i, width: w, height: h, anchor: 'top-left', ghost: <IdleCard showGlyph={!state.awakening} card={card} style={size} combat={combat} /> },
       (_p, t) => tryPile(i, asTarget(dropOf(t))),
       () => tryPile(i, firstTarget(state, card)));
   };
-  const pressStock = (e: RPointerEvent) => {
-    if (!table?.stock.length) return;
-    begin(e, { kind: 'stock', id: 'stock', width: w, height: h, anchor: 'top-left', ghost: <div className={`vg-card is-back ${SITE_CLASS[table.site]}`} style={size} /> },
-      (_p, t) => { const target = asTarget(dropOf(t)); if (target) onDraw(target); else setShake('stock'); },
-      () => onDraw({ kind: 'foundation', index: 0 }));
-  };
-  const tryHand = (c: HandCard, d: HandDrop | null) => {
-    if (d && canUseHand(state, c.id, d)) onHand(c.id, d);
-    else setShake(`hand-${c.id}`);
-  };
-  const tapHand = (c: HandCard) => {
-    if (c.kind === 'number') return tryHand(c, firstTarget(state, c));
-    if (c.kind === 'idea') return tryHand(c, { kind: 'idea-slot' });
-    if (c.kind === 'peek' || c.kind === 'stock') return tryHand(c, { kind: 'use' });
-    setShake(`hand-${c.id}`);
-  };
-  const pressHand = (c: HandCard) => (e: RPointerEvent) => {
-    begin(e, { kind: 'hand', id: c.id, width: hw, height: hh, anchor: 'top-left', ghost: <HandFace card={c} style={{ width: hw, height: hh }} /> },
-      (_p, t) => tryHand(c, dropOf(t)),
-      () => tapHand(c));
-  };
-
   const isOver = (drop: string, index = -1) => over?.drop === drop && (index < 0 || over.index === index);
   const lifted = (kind: string, id: string | number) => dragging?.kind === kind && dragging.id === id;
   const digging = dragging?.kind === 'hand' && state.hand.find(c => c.id === dragging.id)?.kind === 'dig';
@@ -141,9 +119,9 @@ export function IdleBoard({ state, onPlay, onDraw, onHand, onShelve }: Props) {
           const isTop = k === pile.length - 1;
           return (
             <div key={c.id} className={`vg-pile-card${isTop ? ' vg-pile-top' : ''}${isTop && shake === `pile-${i}` ? ' is-shake' : ''}${isTop && lifted('card', i) ? ' is-lifted' : ''}`}
-              style={{ ...size, top: k * step }} onPointerDown={isTop ? pressPile(i) : undefined} data-receipt-source={isTop ? `pile-${i}` : undefined}
+              style={{ ...size, top: k * step, '--ripple-delay': `${Math.round((MAX_DEPTH - k + Math.abs(i - (cols - 1) / 2)) * 75)}ms` } as CSSProperties} onPointerDown={isTop ? pressPile(i) : undefined} data-receipt-source={isTop ? `pile-${i}` : undefined}
               title={isTop && !c.hidden ? 'Tap or drag onto a foundation one rank away' : undefined} data-tooltip-action={isTop || undefined}>
-              <IdleCard card={c} style={size} combat={combat} />
+              <IdleCard showGlyph={!state.awakening} card={c} style={size} combat={combat} />
             </div>
           );
         })}
@@ -160,7 +138,7 @@ export function IdleBoard({ state, onPlay, onDraw, onHand, onShelve }: Props) {
           <span className="il-fname">{KIN[f.kin].name}</span>
         </div>
         <div className={`vg-foundation il-foundation${isOver('foundation', i) ? ' is-over' : ''}`} data-drop="foundation" data-index={i} style={size} title={kinTitle(f.kin)}>
-          {f.top ? <IdleCard key={f.top.id} card={f.top} style={size} className="is-landed is-foundation" /> : <WildSlot style={size} />}
+          {f.top ? <IdleCard showGlyph={!state.awakening} key={f.top.id} card={f.top} style={size} className="is-landed is-foundation" /> : <WildSlot style={size} />}
           {level > 0 && <span className="il-trait" aria-label={traitName(table!.site, level)}>{'★'.repeat(level)}</span>}
           <span className="il-fbadge" style={{ width: Math.round(w * 0.38), height: Math.round(w * 0.38) }} aria-hidden="true">
             <img src={KIN[f.kin].portrait} alt="" draggable={false} />
@@ -194,7 +172,7 @@ export function IdleBoard({ state, onPlay, onDraw, onHand, onShelve }: Props) {
           <button type="button" className="il-idea-name" onClick={onShelve}><Icon name={BUILDING_ICON[slot.building]} size={18} /><span className="il-fname">{d.name}</span></button>
         </div>
         <div className={`vg-foundation il-foundation is-idea${isOver('idea') ? ' is-over' : ''}`} data-drop="idea" style={size} title={`${d.name}: ${slot.got} of ${d.needs} cards`}>
-          {slot.top ? <IdleCard key={slot.top.id} card={slot.top} style={size} className="is-landed is-foundation" /> : <WildSlot style={size} />}
+          {slot.top ? <IdleCard showGlyph={!state.awakening} key={slot.top.id} card={slot.top} style={size} className="is-landed is-foundation" /> : <WildSlot style={size} />}
           <span className="il-idea-count">{slot.got}/{d.needs}</span>
           {pop('idea')}
         </div>
@@ -207,7 +185,7 @@ export function IdleBoard({ state, onPlay, onDraw, onHand, onShelve }: Props) {
     return (
       <div className="il-fcol is-threat" style={{ width: colW }}>
         <div className="il-fhead is-threat" style={{ height: HEAD_H }}><span className="il-fname">Slime</span></div>
-        <div className="il-threat" style={size} title="A slime is attacking. The crew's receipts strike it instead of paying. Each draw it eats 2 of your largest store.">
+        <div className="il-threat" style={size} title="A slime is attacking. The crew's receipts strike it instead of paying.">
           <SlimeBlob className="is-attacking" />
           <span className="il-hp" role="meter" aria-label={`Slime ${c.hp} of ${c.max} HP`}><i style={{ width: `${(100 * c.hp) / c.max}%` }} /><b>{c.hp}</b></span>
         </div>
@@ -216,33 +194,16 @@ export function IdleBoard({ state, onPlay, onDraw, onHand, onShelve }: Props) {
   };
 
   return (
-    <div className={`il-board${combat ? ' is-combat' : ''}`} ref={ref} data-drop="board">
-      {box.w > 0 && table && (
+    <div className={`il-board${combat ? ' is-combat' : ''}${w < 42 ? ' is-compact' : ''}${ripple ? ' is-rippling' : ''}`}
+      ref={ref} data-drop="board" style={{ gap: BOARD_GAP }}>
+      {w > 0 && table && (
         <>
-          <div className="vg-tableau il-tableau" style={{ gap: GAP }}>{table.piles.map((_, i) => pileView(i))}</div>
-          <div className="il-playrow" style={{ gap: ROW_GAP }}>
-            <div className="il-fcol" style={{ width: colW }}>
-              <div className="il-fhead" style={{ height: HEAD_H }}><span className="il-fname">Stock</span></div>
-              {table.stock.length
-                ? <div className={`il-stock${shake === 'stock' ? ' is-shake' : ''}${lifted('stock', 'stock') ? ' is-lifted' : ''}`} style={size} onPointerDown={pressStock}
-                    title={`Drag the stock onto a foundation to turn a card there (tap: onto the first). Spends the crew's daylight and breaks the chain.`} data-tooltip-action>
-                    <div className={`vg-card is-back ${SITE_CLASS[table.site]}`} style={size} />
-                    <span className="il-stock-n">{table.stock.length}</span>
-                  </div>
-                : <div className="vg-slot il-stock-empty" style={size} title="The stock is spent" />}
-            </div>
+          <div className="vg-tableau il-tableau" style={{ gap }}>{table.piles.map((_, i) => pileView(i))}</div>
+          {slots > 0 && <div className="il-playrow" style={{ gap: ROW_GAP }}>
             {table.foundations.map((_, i) => foundationView(i))}
             {showIdea && ideaView()}
             {combat && slimeView()}
-          </div>
-          <div className="il-hand" style={{ minHeight: hh, gap: GAP }} aria-label="Your hand">
-            {state.hand.map(c => (
-              <div key={c.id} className={`il-hand-card${shake === `hand-${c.id}` ? ' is-shake' : ''}${lifted('hand', c.id) ? ' is-lifted' : ''}${c.kind === 'idea' && BUILDINGS[c.building].site !== table.site ? ' is-elsewhere' : ''}`}
-                style={{ width: hw, height: hh }} onPointerDown={pressHand(c)} title={handTip(c)} data-tooltip-action data-receipt-source={`hand-${c.id}`}>
-                <HandFace card={c} style={{ width: hw, height: hh }} />
-              </div>
-            ))}
-          </div>
+          </div>}
         </>
       )}
     </div>

@@ -65,7 +65,7 @@ function rockContour(t:number,inner=false){
   const profile=inner ? [0,.25,-.6,-.2,.75,.45,-.35,-.7,.2,.65,-.15,-.5,.35,.1,0] : [0,.6,.15,-.4,.35,.9,.1,-.55,-.2,.8,.3,-.4,.55,.15,0];
   const p=t*(profile.length-1),a=Math.min(profile.length-2,Math.floor(p));return THREE.MathUtils.lerp(profile[a],profile[a+1],p-a);
 }
-const requestedPage=location.pathname.endsWith('/portals.html')?1111:Number(new URLSearchParams(location.search).get('page') ?? 1);
+const requestedPage=location.pathname.endsWith('/portals.html')||(location.pathname.endsWith('/idle.html')&&['combat','combatv2'].some(key=>new URLSearchParams(location.search).has(key)))?1111:Number(new URLSearchParams(location.search).get('page') ?? 1);
 const initialIndex=Number.isInteger(requestedPage)&&requestedPage>=0&&requestedPage<=MAP_INDEX+1 ? requestedPage-1 : 0;
 
 async function start() {

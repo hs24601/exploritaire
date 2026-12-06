@@ -1,3 +1,4 @@
+import { HAND_CARD_SCALE } from '../../components/handFan';
 import {fastSwipesSpec} from '../rules/fastSwipesData';
 import {FastSwipesHandCard} from './FastSwipesCard';
 import { foundationSummon, FOUNDATION_SUMMON_SLOT } from '../rules/battleStatusData';
@@ -133,7 +134,7 @@ export function MomentumSkillRadial({battle,fieldRef,disabled,onChoose,onClose,v
   const anchor=persistent&&foundations.length?{left:Math.min(...foundations.map(r=>r.left)),top:Math.min(...foundations.map(r=>r.top)),width:Math.max(...foundations.map(r=>r.right))-Math.min(...foundations.map(r=>r.left)),height:Math.max(...foundations.map(r=>r.height))}:layout.targets.find(target=>target.id==='hero')?.rect;
   // Match the mockup: portrait hand cards are just over half a foundation wide.
   const foundationWidth=foundations[0]?.width ?? 176;
-  const cardWidth=Math.min(foundationWidth*.55,Math.max(48,(window.innerWidth-(anchor?.width ?? 100)-48)/2));
+  const cardWidth=Math.min(foundationWidth*.55*HAND_CARD_SCALE,Math.max(48,(window.innerWidth-(anchor?.width ?? 100)-48)/2));
   const sideCount=Math.ceil(count/2),step=Math.min(cardWidth*.7,Math.max(24,(window.innerWidth/2-(anchor?.width ?? 100)/2-cardWidth-20)/Math.max(1,sideCount-1)));
   const hand=persistent?{...normalHand,center:window.innerWidth/2,top:anchor?anchor.top+(anchor.height-cardWidth*88/63)/2:layout.y,width:window.innerWidth,contentWidth:window.innerWidth,height:cardWidth*88/63+20,cardWidth,rows:1,slots:Array.from({length:count},(_,i)=>{
     const side=i%2===0?-1:1,depth=Math.floor(i/2),center=(anchor?anchor.left+anchor.width/2:layout.x)+side*((anchor?.width ?? 100)/2+cardWidth/2+20+depth*step);

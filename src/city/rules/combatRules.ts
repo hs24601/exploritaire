@@ -6,6 +6,7 @@
  */
 import { KIN, type KinId } from './cityRules';
 import { adjacent, nextRandom, randomRank, type Rng } from './golfRules';
+import { findReceiptDeal, hasColumnReceiptSequences } from '../../components/receiptDeal';
 
 export type FoeKind = 'slime' | 'root';
 export const FOES: Record<FoeKind, { name: string; hp: number; plays: number; staggerMax: number }> = {
@@ -36,7 +37,8 @@ export type Battle = {
 
 export function createBattle(seed: number, kin: { id: KinId; hp: number; maxHp: number }[], foes: FoeKind[]): Battle {
   const rng = { seed };
-  const columns = Array.from({ length: COLUMNS }, () => Array.from({ length: DEPTH }, () => randomRank(rng)));
+  const dealColumns = () => Array.from({ length: COLUMNS }, () => Array.from({ length: DEPTH }, () => randomRank(rng)));
+  const columns = dealColumns();
   const b: Battle = {
     rng, columns, target: 0, turn: 'party', result: null, round: 1, last: null,
     cursor: { foe: 0, stage: 'start', count: 0 },
@@ -44,6 +46,20 @@ export function createBattle(seed: number, kin: { id: KinId; hp: number; maxHp: 
     foes: foes.map(kind => ({ kind, name: FOES[kind].name, hp: FOES[kind].hp, maxHp: FOES[kind].hp, rank: randomRank(rng), stagger: 0, staggerMax: FOES[kind].staggerMax, broken: false, intent: null, rearm: 0 })),
   };
   b.foes.forEach(f => { if (f.kind === 'root') f.intent = newIntent(rng); });
+  const openingRanks = b.fighters.filter(alive).map(fighter => fighter.rank);
+  if (openingRanks.length) {
+    let candidate: number[][] | undefined = columns;
+    b.columns = findReceiptDeal(() => {
+      const next = candidate;
+      candidate = undefined;
+      return next ?? dealColumns();
+    }, field => openingRanks.some(rank => hasColumnReceiptSequences(field, rank, adjacent)), field => {
+      const rank = openingRanks[0];
+      const step = rank >= 12 ? -1 : 1;
+      for (let i = 0; i < 4; i++) field[i][DEPTH - 1] = rank + step * (1 + i % 2);
+      return field;
+    });
+  }
   return openPartyTurn(b);
 }
 

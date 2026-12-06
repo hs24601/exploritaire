@@ -104,7 +104,9 @@ export function useSceneCamera(scene: RefObject<HTMLDivElement | null>, frame: s
     else return;
     event.preventDefault();
   };
-  return { manual: manual?.frame === frame ? manual : undefined, reset, handlers: {
+  return { manual: manual?.frame === frame ? manual : undefined, reset,
+    setView: (view: { x: number; y: number; zoom: number }) => setManual({ frame: controls.current.frame, ...view }),
+    handlers: {
     onPointerDown: start, onPointerMove: move, onPointerUp: end, onPointerCancel: end,
     onLostPointerCapture: (event: PointerEvent<HTMLDivElement>) => { if (event.target === event.currentTarget) end(event); },
     onClickCapture: click, onKeyDown: key,

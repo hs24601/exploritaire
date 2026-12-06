@@ -280,3 +280,14 @@
 @media(prefers-reduced-motion:reduce){.woods-hb-phase-fill{animation:none}.woods-hb-holo .woods-hb-holo-art{transition:none}}
 
 .woods-hb-energy{flex-direction:column;gap:2px;align-items:flex-start}
+
+.woods-hb-hand .woods-hb-card {
+  width: calc(var(--hb-w) * 1.25);
+  height: auto;
+  aspect-ratio: 63 / 88;
+  flex-shrink: 0;
+  transform-origin: center bottom;
+}
+@media (hover: hover) and (pointer: fine) {
+  .woods-hb-hand .woods-hb-card:hover { z-index: 3; scale: 1.08; }
+}

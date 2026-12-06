@@ -1,3 +1,5 @@
+import { HAND_CARD_SCALE } from '../components/handFan';
+import { DEAL_ATTEMPTS, hasReceiptSequences, MINIMUM_RECEIPT_STREAK } from '../components/receiptDeal';
 /** Shared 3xgrid deal/backfill rules and DOM adapter for the table and Combat Woods. */
 export function mountGridTableau(options){
  const abort=new AbortController(),timers=new Set();
@@ -12,7 +14,7 @@ export function mountGridTableau(options){
     ['River', 'keru/riv/riv-watercolor-v2.png'],
   ];
   const factor=options.cardScale ?? 1;
-  const W = 96*factor, H = 134*factor, G = 8*factor, P = 36*factor, STOCK_GAP = 48*factor;
+  const W = 96*factor, H = W*88/63, G = 8*factor, P = 36*factor, STOCK_GAP = 48*factor;
   const RANKS = ['', 'A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'];
   // Corners get a vertical stack (away from the centre row) and a side stack; edges get one.
   const SLOTS = [
@@ -51,6 +53,7 @@ export function mountGridTableau(options){
   let mode = 'alt', wrap = true, infinite = true, genCount = 0;
   let seed = 0, cards = {}, st = null, history = [], best = 0, scale = 1, els = {};
   let unfoldedFrom=null;
+  let qualifiedStarts = null;
   let hintKey='',hintValue=null;
   function knownSequence(slots,rank,limit=12){
     let nodes=0;
@@ -92,6 +95,8 @@ export function mountGridTableau(options){
     while(deck.length<needed+12){const c={id:'field-'+deck.length,rank:1+Math.floor(rand()*13),suit:0};deck.push(c);cards[c.id]=c;}
     const ids = deck.map((c) => c.id);let at=0;
     st = { phase: 'pick', field: mask.map(inside=>inside?ids[at++]:null), stock: stockEnabled?ids.slice(at):[], preview: null, streak: 0, over: null };
+    qualifiedStarts = null;
+    if (!teamHand && !options.spellDeal && options.ensureReceiptQuality !== false) qualifyNewField(rand);
     if (teamHand) {
       const ranks = new Set();
       const hand = [];
@@ -107,24 +112,28 @@ export function mountGridTableau(options){
       const origin = Math.floor(FR / 2) * FC + Math.floor(FC / 2);
       field[origin] = null;
       st.field = field;
-      const {slots} = footprint(origin);
+      const slots = options.ensureReceiptQuality === false ? footprint(origin).slots : qualifyTeamField(rand, origin, hand);
       st = {phase:'play', field, slots, stock:[], found:[], out:[], hand, ap:Object.fromEntries(hand.map(id => [id, 0])), tapped:[], anchor:null, streak:0, over:null};
     }
     if (options.spellDeal) {
-      const {min,max} = options.spellDeal;
+      const min = Math.max(MINIMUM_RECEIPT_STREAK, options.spellDeal.min);
+      const max = options.spellDeal.max && Math.max(min, options.spellDeal.max);
       const center = 12; // The 5×5 field contributes eight tops and twelve backfills.
       let accepted;
       for (let attempt=0; attempt<64; attempt++) {
         st.field.forEach(id => { cards[id].rank = 1 + Math.floor(rand()*13); });
         const fp = footprint(center);
         const length = knownSequence(fp.slots,cards[fp.found].rank,max ? max+1 : min).length;
-        if (length>=min && (!max || length<=max)) { accepted=fp;break; }
+        if (length>=min && (!max || length<=max) && qualifiesPacked(fp)) { accepted=fp;break; }
       }
       if (!accepted) {
         st.field.forEach(id => { cards[id].rank=7; });
-        const order = min>=10 ? [6,1,11,10,16,21,17,22,18,23] : [7];
-        if (min>=10) order.forEach((index,i)=>{cards[st.field[index]].rank=8+i; if(cards[st.field[index]].rank>13)cards[st.field[index]].rank-=13;});
-        else cards[st.field[order[0]]].rank=8;
+        const order = min>=10 ? [6,1,11,10,16,21,17,22,18,23] : [];
+        if (min>=10) {
+          order.forEach((index,i)=>{cards[st.field[index]].rank=(7+i)%13+1;});
+          [[7, 8], [8, 8], [13, 9]].forEach(([index, rank]) => { cards[st.field[index]].rank = rank; });
+        }
+        else seedReceiptRing(center, 4);
         accepted=footprint(center);
       }
       st={phase:'play',originIndex:center,field:st.field,stock:[],slots:accepted.slots,found:[accepted.found],out:st.field.filter(id=>!accepted.used.has(id)),streak:0,over:null};
@@ -136,7 +145,88 @@ export function mountGridTableau(options){
   }
 
   const fieldAt = (r, c) => (r >= 0 && r < FR && c >= 0 && c < FC) ? st.field[r * FC + c] : null;
-  const pickable = (i) => { const r = Math.floor(i / FC), c = i % FC; return r > 0 && r < FR - 1 && c > 0 && c < FC - 1 && [-1,0,1].every(dr=>[-1,0,1].every(dc=>!!fieldAt(r+dr,c+dc))); };
+  const interior = (i) => { const r = Math.floor(i / FC), c = i % FC; return r > 0 && r < FR - 1 && c > 0 && c < FC - 1 && [-1,0,1].every(dr=>[-1,0,1].every(dc=>!!fieldAt(r+dr,c+dc))); };
+  const pickable = (i) => interior(i) && (!qualifiedStarts || qualifiedStarts.has(i));
+
+  function qualifiesPacked(fp, rank = cards[fp.found].rank, minimumSequences) {
+    // Unknown refills occupy their normal stack positions but cannot certify a receipt.
+    const unknown = Symbol('unseen refill');
+    const fillForAnalysis = (slot, spec) => {
+      if (!infinite || options.spellDeal) return;
+      for (const stack of ['v', 's']) if (spec[stack] && !slot[stack].length) slot[stack].push(unknown);
+    };
+    const openingSlots = Object.fromEntries(SLOTS.map(spec => {
+      const slot = fp.slots[spec.id];
+      const copy = { ...slot, v: [...slot.v], s: [...slot.s] };
+      fillForAnalysis(copy, spec);
+      return [spec.id, copy];
+    }));
+    return hasReceiptSequences({ slots: openingSlots, rank }, function* ({ slots, rank }) {
+      for (const spec of SLOTS) {
+        const { id } = spec;
+        const slot = slots[id];
+        if (!slot.top || slot.top === unknown || !legal(cards[slot.top].rank, rank)) continue;
+        const copy = { ...slot, v: [...slot.v], s: [...slot.s] };
+        const side = nextStack(id, copy);
+        copy.top = side ? copy[side].shift() : null;
+        if (side) copy.turn = side === 'v' ? 's' : 'v';
+        fillForAnalysis(copy, spec);
+        yield { slots: { ...slots, [id]: copy }, rank: cards[slot.top].rank };
+      }
+    }, minimumSequences);
+  }
+
+  function qualifiesPath(start) {
+    return hasReceiptSequences({ index: start, used: [start] }, function* ({ index, used }) {
+      const r = Math.floor(index / FC), c = index % FC;
+      for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) {
+        const id = fieldAt(r + dr, c + dc), next = (r + dr) * FC + c + dc;
+        if (id && !used.includes(next) && legal(cards[id].rank, cards[st.field[index]].rank)) {
+          yield { index: next, used: [...used, next] };
+        }
+      }
+    });
+  }
+
+  function seedReceiptRing(center, count = 8, rank = 7) {
+    const ring = [-FC - 1, -FC, -FC + 1, 1, FC + 1, FC, FC - 1, -1];
+    if (st.field[center]) cards[st.field[center]].rank = rank;
+    const step = rank >= 12 ? -1 : 1;
+    for (let i = 0; i < count; i++) cards[st.field[center + ring[i]]].rank = rank + step * (1 + i % 2);
+  }
+
+  function shuffleDeal(ids, rand) {
+    for (let i = ids.length - 1; i > 0; i--) {
+      const j = Math.floor(rand() * (i + 1));
+      [ids[i], ids[j]] = [ids[j], ids[i]];
+    }
+    let at = 0;
+    st.field = st.field.map(id => id ? ids[at++] : null);
+    return ids.slice(at);
+  }
+
+  function qualifyTeamField(rand, origin, hand) {
+    for (let attempt = 0; attempt < DEAL_ATTEMPTS; attempt++) {
+      const fp = footprint(origin);
+      if (hand.some(id => qualifiesPacked(fp, cards[id].rank))) return fp.slots;
+      shuffleDeal(st.field.filter(Boolean), rand);
+    }
+    seedReceiptRing(origin, 8, cards[hand[0]].rank);
+    return footprint(origin).slots;
+  }
+
+  function qualifyNewField(rand) {
+    const starts = Array.from({ length: st.field.length }, (_, i) => i).filter(interior);
+    if (!starts.length) return;
+    const scan = () => new Set(starts.filter(i => options.pathField ? qualifiesPath(i) : qualifiesPacked(footprint(i))));
+    for (let attempt = 0; attempt < DEAL_ATTEMPTS; attempt++) {
+      qualifiedStarts = scan();
+      if (qualifiedStarts.size) return;
+      st.stock = shuffleDeal([...st.field.filter(Boolean), ...st.stock], rand);
+    }
+    seedReceiptRing(starts[Math.floor(rand() * starts.length)]);
+    qualifiedStarts = scan();
+  }
 
   // The foundation's 8 neighbours become the grid; each neighbour's stack is the line of field cards beyond it.
   function footprint(i) {
@@ -254,13 +344,46 @@ export function mountGridTableau(options){
     return { moved: id, incoming, born };
   }
 
+  function chooseStockCard() {
+    const top = cards[st.stock[st.stock.length - 1]];
+    if (!options.preferReceiptStock || options.pathField || options.stockReselect) return top;
+    const available = st.stock.slice(-stockAvail()).reverse().map(id => cards[id]);
+    const ranks = new Set(available.map(card => card.rank));
+    if (options.unlimitedStock) {
+      for (let offset = 1; offset < 13; offset++) ranks.add(1 + (top.rank - 1 + offset) % 13);
+    }
+    for (const minimum of [undefined, 1]) {
+      for (const rank of ranks) {
+        if (qualifiesPacked({ slots: st.slots }, rank, minimum)) {
+          return available.find(card => card.rank === rank) ?? { id: 'g' + (genCount + 1), rank, suit: top.suit };
+        }
+      }
+    }
+    return top;
+  }
+
   function drawStock() {
     if (!stockEnabled || !stockAvail() || st.over) return null;
+    if (options.paused?.()) return null;
+    const card = chooseStockCard();
+    if (options.onCard?.(card, 'stock') === false) return null;
     history.push(snapshot());
-    const id = st.stock[st.stock.length-1];
-    if(options.paused?.() || options.onCard?.(cards[id],'stock')===false){history.pop();return null;}
-    st.stock.pop();
+    const { id } = card;
+    const index = st.stock.lastIndexOf(id);
+    if (index >= 0) st.stock.splice(index, 1);
+    else {
+      genCount++;
+      cards[id] = card;
+      board.appendChild(makeCard(card));
+    }
     st.found.push(id);
+    if (options.unlimitedStock && !st.stock.length) {
+      const serial = ++genCount;
+      const next = { id: 'g' + serial, rank: 1 + serial % 13, suit: 0 };
+      cards[next.id] = next;
+      st.stock.push(next.id);
+      board.appendChild(makeCard(next));
+    }
     if(options.pathField)st.field[st.fieldIndex]=id;
     st.streak = 0;
     if(options.stockReselect&&!options.pathField){reopen();return {moved:id};}
@@ -280,6 +403,7 @@ export function mountGridTableau(options){
   /** Reconstruct the current field, including the latest ranks and refill queues. */
   function reopen(){
     if(options.paused?.()||st.phase!=='play'||options.pathField)return false;
+    qualifiedStarts = null;
     unfoldedFrom=snapshot();const field=[...st.field],origin=st.originIndex,r=Math.floor(origin/FC),c=origin%FC;
     const put=(row,col,id)=>{const i=row*FC+col;if(row>=0&&row<FR&&col>=0&&col<FC&&field[i]&&id)field[i]=id;};
     put(r,c,st.found[st.found.length-1]);
@@ -308,6 +432,19 @@ export function mountGridTableau(options){
     lbl.className = 'stocklabel'; lbl.id = 'stockLabel';
     lbl.style.left = stockXY.x + 'px'; lbl.style.width = W + 'px'; lbl.style.top = (stockXY.y + H + 8) + 'px';
     board.appendChild(lbl);
+    if (options.stockButton) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.id = 'stockDraw';
+      button.className = 'stockdraw';
+      button.setAttribute('aria-label', 'Draw stock');
+      button.style.width = W + 6 + 'px';
+      button.style.height = H + 40 + 'px';
+      listen(button, 'click', () => {
+        if (st.phase === 'play') act({ kind: 'stock' }, st.stock.at(-1));
+      });
+      board.appendChild(button);
+    }
     }
     const fEl = addSlot(foundRect, teamHand ? 'Foundation' : ''); fEl.classList.add('found'); fEl.id = 'foundSlot';
     for (const id in cards) board.appendChild(makeCard(cards[id]));
@@ -359,10 +496,19 @@ export function mountGridTableau(options){
     const out = {};
     stockXY = st.phase === 'play' && !options.pathField ? STOCK_PLAY : STOCK_PICK;
     const well = $('stockWell'), lab = $('stockLabel');
+    const showStock = !options.stockButton || st.phase === 'play';
     well.style.left = stockXY.x + 'px'; well.style.top = stockXY.y + 'px';
     lab.style.left = stockXY.x + 'px'; lab.style.top = (stockXY.y + H + 8) + 'px';
+    if (options.stockButton) {
+      const button = $('stockDraw');
+      button.style.left = stockXY.x - 6 + 'px';
+      button.style.top = stockXY.y - 8 + 'px';
+      button.hidden = !showStock;
+      button.disabled = !stockAvail() || !!st.over;
+      well.hidden = lab.hidden = !showStock;
+    }
     const hiddenStock = st.stock.length - stockAvail();
-    st.stock.forEach((id, i) => { out[id] = { x: stockXY.x - Math.min(i, 12) * 0.5, y: stockXY.y - Math.min(i, 12) * 0.6, z: 200 + i, down: true, gone: i < hiddenStock }; });
+    st.stock.forEach((id, i) => { out[id] = { x: stockXY.x - Math.min(i, 12) * 0.5, y: stockXY.y - Math.min(i, 12) * 0.6, z: 200 + i, down: true, gone: !showStock || i < hiddenStock }; });
     if (st.phase === 'pick') {
       const fp = st.preview != null ? footprint(st.preview) : null;
       const role = (id) => {
@@ -393,7 +539,7 @@ export function mountGridTableau(options){
       visibleHand.forEach((id, i) => {
         const offset = i - middle;
         out[id] = {
-          x: foundRect.x + offset * W * 0.88,
+          x: foundRect.x + offset * W * 0.88 * HAND_CARD_SCALE,
           y: handY + offset ** 2 * G,
           rot: offset * 7,
           z: 110 + i,
@@ -405,13 +551,29 @@ export function mountGridTableau(options){
     return out;
   }
 
-  const handWidth = kinRoster.length * W + (kinRoster.length - 1) * G;
+  const handWidth = kinRoster.length * W * HAND_CARD_SCALE + (kinRoster.length - 1) * G;
   const handX = (FW - handWidth) / 2;
   const handY = PY + 2 * M + 3 * H + 3 * G;
   let lastLayout = {};
   function render(opts = {}) {
     const L = layout();
     lastLayout = L;
+    const backed = new Set();
+    if (options.opaqueOverlaps) {
+      const visibleCards = Object.keys(els).filter(id => L[id] && !L[id].gone);
+      // Equal z-indices follow DOM order. Use target positions so refills update the backing before paint.
+      for (let i = 0; i < visibleCards.length; i++) {
+        const id = visibleCards[i], card = L[id];
+        for (let j = 0; j < visibleCards.length; j++) {
+          const below = L[visibleCards[j]];
+          if (below.z > card.z || (below.z === card.z && j >= i)) continue;
+          if (Math.abs(card.x - below.x) < W && Math.abs(card.y - below.y) < H) {
+            backed.add(id);
+            break;
+          }
+        }
+      }
+    }
     // Reopening can leave collected/generated IDs outside the reconstructed
     // field. They must not reappear at the board origin after build().
     for(const id in els)if(!L[id])els[id].classList.add('gone');
@@ -436,6 +598,7 @@ export function mountGridTableau(options){
       el.style.transitionDelay = (opts.delay && opts.delay[id]) ? opts.delay[id] + 'ms' : '0ms';
       el.style.transform = `translate(${p.x}px, ${p.y}px)` + (p.rot ? ` rotate(${p.rot}deg)` : '');
       el.style.zIndex = p.z;
+      if (options.opaqueOverlaps) el.toggleAttribute('data-backed', backed.has(id));
       el.classList.toggle('down', !!p.down);
       if (teamHand) {
         el.classList.toggle('team-hand-card', !!p.hand);
@@ -457,7 +620,7 @@ export function mountGridTableau(options){
     fit();
     $('foundSlot').hidden = st.phase === 'pick';
     const lbl = $('stockLabel');
-    if (lbl) lbl.textContent = stockAvail() ? 'Stock · ' + stockAvail() : 'Stock empty';
+    if (lbl) lbl.textContent = options.unlimitedStock ? 'Stock · ∞' : stockAvail() ? 'Stock · ' + stockAvail() : 'Stock empty';
     if (teamHand) {
       $('teamStatus').textContent = st.over ? 'Grid cleared' : !topFound() ? 'Choose a foundation from your hand' : cards[st.anchor].kin.name + ' · ' + st.ap[st.anchor] + ' AP';
       $('endTeamTurn').disabled = !st.anchor || !!st.over;
@@ -482,7 +645,13 @@ export function mountGridTableau(options){
         ? `<b>Grid cleared.</b> ${st.stock.length} stock card${st.stock.length === 1 ? '' : 's'} to spare.`
         : `<b>No plays left.</b> ${options.pathField?st.field.filter(Boolean).length:SLOTS.reduce((n, s) => { const sl = st.slots[s.id]; return n + (sl.top ? 1 : 0) + sl.v.length + sl.s.length; }, 0)} cards remain.`;
     } else b.hidden = true;
-    for(const id in els){const el=els[id],src=sourceOf(id);el.tabIndex=st.phase==='pick'?(pickable(st.field.indexOf(id))?0:-1):(src?0:-1);el.setAttribute('aria-disabled',String(st.phase==='pick'?!pickable(st.field.indexOf(id)):!src));}
+    for (const id in els) {
+      const el = els[id], src = sourceOf(id);
+      const accessible = st.phase === 'pick' ? pickable(st.field.indexOf(id))
+        : !!src && !(options.stockButton && src.kind === 'stock');
+      el.tabIndex = accessible ? 0 : -1;
+      el.setAttribute('aria-disabled', String(!accessible));
+    }
     publish();
   }
 
@@ -527,7 +696,7 @@ export function mountGridTableau(options){
   }
 
   function fit() {
-    const box = teamHand ? {x:handX, y:PY, w:handWidth, h:handY + H + 6 * G - PY} : st && st.phase === 'play' && !options.pathField
+    const box = teamHand ? {x:handX, y:PY, w:handWidth, h:handY + H * HAND_CARD_SCALE + 6 * G - PY} : st && st.phase === 'play' && !options.pathField
       ? { x: PX, y: PY, w: 2 * M + 3 * W + 2 * G + stockWidth, h: 2 * M + 3 * H + 2 * G }
       : { x: 0, y: 0, w: FRAME.w, h: FRAME.h };
     const r = options.scrollable?{width:stage.clientWidth,height:stage.clientHeight}:stage.getBoundingClientRect();
@@ -622,7 +791,12 @@ export function mountGridTableau(options){
       render();
     };
   }
-  deal(options.seed ?? newSeed());
+  if (options.resume) {
+    ({ state: st, cards } = structuredClone(options.resume));
+    genCount = Math.max(0, ...Object.keys(cards).filter(id => /^g\d+$/.test(id)).map(id => Number(id.slice(1))));
+    build();
+    render();
+  } else deal(options.seed ?? newSeed());
 
   listen(board,'keydown',e=>{
     if(!['Enter',' '].includes(e.key)||options.paused?.())return;

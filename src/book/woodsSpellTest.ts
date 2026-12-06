@@ -3,6 +3,8 @@ import {mountWoodsSpellHandCard,mountWoodsEntityCard} from './woodsSpellHand';
 
 import {FLURRY_FACE_ATLAS,flurryFaceCell} from '../sticker/flurryExpressions';
 import {meteorCastFrame} from './meteorCast';
+import {applyMeteorCamera} from './meteorCamera';
+import {createCinematicSky} from './cinematicSky';
 import {createFireballEffect} from './fireballEffect';
 import {configureFireballTuning,fireballPowerProfile,type FireballTuning} from './fireballPower';
 import {currentFxQuality} from '../proto/fxQuality';
@@ -190,18 +192,7 @@ export function createWoodsSpellTest(o:Options){
 
  // A single screen-space shader provides the boundless sky; sparse stars rotate
  // with the real camera flight. No actors are rendered into the cosmos.
- const cosmos=new THREE.Scene(),quadCamera=new THREE.Camera();
- const skyMaterial=new THREE.ShaderMaterial({transparent:true,depthTest:false,depthWrite:false,uniforms:{alpha:{value:0},clock:{value:0},rise:{value:0},aspect:{value:1},dropPoint:{value:new THREE.Vector2(.5,.5)},dropAge:{value:10},preview:{value:0}},vertexShader:'varying vec2 uvv;void main(){uvv=uv;gl_Position=vec4(position.xy,0.,1.);}',fragmentShader:`
- varying vec2 uvv;uniform float alpha,clock,rise,aspect,dropAge,preview;uniform vec2 dropPoint;
- float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
- void main(){vec2 p=(uvv-.5)*vec2(aspect,1.);p.y+=rise*.2;
- vec2 delta=(uvv-dropPoint)*vec2(aspect,1.);float distance=length(delta);
- float wave=sin((distance-dropAge*.65)*65.)*exp(-pow((distance-dropAge*.65)*12.,2.))*exp(-dropAge*1.5);
- p+=delta/max(.001,distance)*wave*.014;
- float mist=exp(-pow((p.x*.45+p.y-.1)*3.,2.));vec3 col=vec3(.009,.015,.043)+vec3(.035,.026,.075)*mist;
- for(int i=0;i<2;i++){float layer=float(i)+1.;vec2 q=p*(185./layer),cell=floor(q),f=fract(q);float h=hash(cell+layer*17.);vec2 c=vec2(hash(cell+7.),hash(cell+11.));float d=length(f-c);float s=smoothstep(.055,.005,d)*step(.965,h);col+=s*vec3(.65,.76,1.)*(.75+.25*sin(clock*.8+h*70.)+preview*(.5+.5*sin(clock*2.5+h*90.))+abs(wave)*5.);}
- gl_FragColor=vec4(col,alpha);}`});
- cosmos.add(new THREE.Mesh(new THREE.PlaneGeometry(2,2),skyMaterial));
+ const {cosmos,quadCamera,skyMaterial}=createCinematicSky();
  function renderActors(renderer:THREE.WebGLRenderer,scene:THREE.Scene){
   const originalMask=o.camera.layers.mask,background=scene.background;
   const layers=new Map<THREE.Object3D,number>();
@@ -291,10 +282,7 @@ export function createWoodsSpellTest(o:Options){
   camera(dt:number){
    if(!saved||phase==='closed')return false;
    if(phase==='casting'&&chosen==='meteo'&&meteor){
-    const frame=meteorFrame(),smooth=(t:number)=>t*t*(3-2*t);o.camera.position.copy(meteor.from.position);
-    const aim=meteor.sky.clone();
-    if(['meteor','impact','settle'].includes(frame.stage)){const p=frame.flight*frame.flight;meteor.head.lerpVectors(meteor.start,meteor.target,p);aim.lerp(meteor.head,smooth(Math.min(1,frame.flight*4)));}
-    const shot=o.camera.clone();shot.up.set(0,1,0);shot.lookAt(aim);o.camera.quaternion.slerpQuaternions(meteor.from.quaternion,shot.quaternion,smooth(frame.pan));o.camera.fov=THREE.MathUtils.lerp(meteor.from.fov,58,smooth(frame.pan)*(1-frame.flight));o.camera.updateProjectionMatrix();o.lookAt.copy(aim);return true;
+    o.lookAt.copy(applyMeteorCamera(o.camera,meteor,meteorFrame()));return true;
    }
    if(['targeting','casting'].includes(phase)&&returnFrom){const p=targetProgress*targetProgress*(3-2*targetProgress);o.camera.position.lerpVectors(returnFrom.position,saved.position,p);o.camera.quaternion.slerpQuaternions(returnFrom.quaternion,saved.quaternion,p);o.camera.fov=THREE.MathUtils.lerp(returnFrom.fov,saved.fov,p);o.camera.updateProjectionMatrix();o.lookAt.copy(saved.lookAt);return true;}
    if(phase==='returning'&&returnFrom){const p=returnProgress*returnProgress*(3-2*returnProgress);o.camera.position.lerpVectors(returnFrom.position,saved.position,p);o.camera.quaternion.slerpQuaternions(returnFrom.quaternion,saved.quaternion,p);o.camera.fov=THREE.MathUtils.lerp(returnFrom.fov,saved.fov,p);o.camera.updateProjectionMatrix();o.lookAt.copy(saved.lookAt);if(returnProgress===1){phase='closed';fade=0;saved=undefined;paint();const completed=externalMeteo;externalMeteo=undefined;delete root.dataset.externalMeteo;close.textContent='Return to Woods';completed?.done();}return true;}

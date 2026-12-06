@@ -1,5 +1,6 @@
 import { adjacent, rng, shuffledDeck, type Rank } from './golf';
 import type { TokenKin } from './aspen';
+import { findReceiptDeal, hasReceiptSequences, validReceiptSteps } from '../../components/receiptDeal';
 
 export const IMPROVED_DEN_WOOD = 3;
 export const DEN_REST_MINUTES = 8 * 60;
@@ -38,8 +39,7 @@ export function restSimpleDen(run: DigRun): DigRun {
   return { ...run, simple: { ...run.simple, rested: true }, stock: [11, 4, 1, 8] };
 }
 
-export function dealDig(seed: number): DigRun {
-  const random = rng(seed);
+function digCandidate(random: () => number): DigRun {
   const stock = shuffledDeck(random);
   const foundation = stock.pop()!;
   let rank = foundation;
@@ -50,6 +50,17 @@ export function dealDig(seed: number): DigRun {
     piles[step % piles.length].unshift(rank);
   }
   return { piles, foundation, stock };
+}
+
+export function dealDig(seed: number): DigRun {
+  const random = rng(seed);
+  return findReceiptDeal(() => digCandidate(random),
+    run => hasReceiptSequences(run, state => validReceiptSteps(state, state.piles.length, digPlay)),
+    run => {
+      const a = (run.foundation % 13 + 1) as Rank;
+      const b = (a % 13 + 1) as Rank;
+      return { ...run, piles: [[a, b, a], [b, a, b], [a, b, a]] };
+    });
 }
 
 export function digAccepts(run: DigRun, column: number): boolean {

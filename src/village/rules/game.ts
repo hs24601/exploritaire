@@ -390,7 +390,7 @@ export function reduce(s: GameState, a: Action): GameState {
       const tree = grove?.trees[a.tree];
       if (s.view !== 'forest' || !grove || tree?.phase !== 'fallen') return s;
       const trees = grove.trees.map((run, i): AspenRun | null => i === a.tree ? { ...tree, phase: 'felled' } : run);
-      return credit({ ...s, aspen: { ...grove, trees } }, 'forest', 1);
+      return credit({ ...s, aspen: { ...grove, trees, target: null } }, 'forest', 1);
     }
     case 'view': return a.view === 'den' || a.view === 'sapling' || (a.view !== 'village' && !surfaceUnlocked(s, a.view)) ? s : { ...s, view: a.view };
     case 'open': {
@@ -432,7 +432,7 @@ export function reduce(s: GameState, a: Action): GameState {
       next = { ...next, mastery: a.type === 'play' ? { ...next.mastery, [act.surface]: next.mastery[act.surface] + 1 } : next.mastery,
         active: { ...act, run, perkBonus, siteBonus, minutes: act.minutes + minutes } };
       if (minutes) next = spend(next, minutes);
-      if (next.active && runEnd(next.active.run)) next = finishRun(next);
+      if (next.active && runEnd(next.active.run)) next = { ...finishRun(next), view: 'village' };
       return next;
     }
     case 'draw': {
@@ -446,7 +446,7 @@ export function reduce(s: GameState, a: Action): GameState {
       let next: GameState = { ...s, stamina: { ...s.stamina, [worker]: s.stamina[worker] - 1 },
         active: { ...act, run, freeDrawUsed: act.freeDrawUsed || cost === 0, minutes: act.minutes + cost } };
       next = spend(next, cost);
-      if (next.active && runEnd(next.active.run)) next = finishRun(next);
+      if (next.active && runEnd(next.active.run)) next = { ...finishRun(next), view: 'village' };
       return next;
     }
     case 'leave': return { ...finishRun(s), view: 'village' };
@@ -565,4 +565,11 @@ export function loadGame(): GameState {
 
 export function saveGame(s: GameState): void {
   try { localStorage.setItem(SAVE_KEY, JSON.stringify(s)); } catch { /* storage may be unavailable */ }
+}
+
+/** Eligible targets in the shared gathering overview. */
+export function gatheringAvailable(game: GameState, surface: SurfaceId): boolean {
+  return surfaceUnlocked(game, surface) && !game.night && daylightLeft(game) > DAYLIGHT.startMinutes
+    && !game.active && surfaceWorkers(game, surface).length > 0
+    && (surface !== 'forest' || !game.aspen || game.aspen.trees.some(tree => !tree || tree.phase === 'standing'));
 }

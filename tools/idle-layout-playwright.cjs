@@ -1,8 +1,7 @@
 // Layout and play check for idle.html (desktop sizes; Eric 2026-11-27: skip Z Fold for now).
 // Usage: node tools/idle-layout-playwright.cjs [baseUrl] [outDir]
-// Screens: a fresh day deal, a mid-game day with an idea at its site, a slime fight and a
-// full hand, a night deal with Cir and a Lantern Post, and a finished table waiting to move on. Also drags a tableau card and the
-// stock onto a foundation with the mouse. Runs the shared layout check (forbidScroll) on each.
+// Checks the full-screen Stellar opening and legacy shift layouts. Runs the shared
+// layout check (forbidScroll) and clears the opening through the normal card controls.
 // Set PW_CHROMIUM to a Chrome/Edge executable if Playwright's own browser isn't installed.
 const { chromium } = require('playwright');
 const fs = require('fs');
@@ -13,10 +12,10 @@ const base = process.argv[2] || 'http://localhost:5178';
 const out = process.argv[3] || 'artifacts/idle';
 fs.mkdirSync(out, { recursive: true });
 const SIZES = [{ name: '1912', width: 1912, height: 914 }, { name: '1280', width: 1280, height: 720 }];
-// The log is a fading ticker (masked on purpose), so it is left out of the clip check.
-const PARTS = ['.il-hud', '.il-day', '.il-agenda', '.il-stores', '.vg-store', '.il-village', '.il-map-wrap', '.il-map', '.il-under', '.il-panel-head',
-  '.il-charter li', '.il-table', '.il-table-head', '.il-site-title', '.il-felt', '.il-fbadge', '.il-scene-title', '.il-tableau', '.il-playrow', '.il-fcol',
-  '.il-fhead', '.il-fname', '.il-shift', '.il-hp', '.il-idea-count', '.il-hand', '.il-hand-card', '.il-hand-name'].join(', ');
+// The camera deliberately clips its world and the fan deliberately overlaps both panels.
+const PARTS = ['.il-hud', '.il-day', '.il-agenda', '.il-stores', '.vg-store', '.il-village',
+  '.il-table', '.il-table-head', '.il-site-title', '.il-felt', '.il-fbadge', '.il-scene-title', '.il-tableau', '.il-playrow', '.il-fcol',
+  '.il-fhead', '.il-fname', '.il-shift', '.il-hp', '.il-idea-count'].join(', ');
 
 const SCENES = {
   fresh: () => {},
@@ -34,8 +33,7 @@ const SCENES = {
     const { state: s, set } = w.__idle;
     const hand = [{ id: 901, kind: 'number', rank: 12 }, { id: 902, kind: 'peek' }, { id: 903, kind: 'stock' },
       { id: 904, kind: 'idea', building: 'lantern' }, { id: 905, kind: 'wild' }];
-    set({ ...s, hand, combat: { hp: 4, max: 6 }, construction: { building: 'leanto', tile: 31, work: 0, paid: false },
-      pulse: { id: 77, kin: s.table.foundations[0].kin, site: s.table.site, text: '−2', strike: true } });
+    set({ ...s, hand, combat: { hp: 4, max: 6 }, construction: { building: 'leanto', tile: 31, work: 0, paid: false } });
   },
   night: (w) => {
     const { state: s, set, rules: R } = w.__idle;
@@ -57,63 +55,118 @@ const SCENES = {
       const page = await browser.newPage({ viewport: { width: size.width, height: size.height } });
       page.on('pageerror', e => defects.push(`${size.name}/${scene}: page error ${e.message}`));
       await page.goto(`${base}/idle.html?seed=42`, { waitUntil: 'networkidle' });
+      if (scene !== 'fresh') {
+        await page.evaluate(() => window.__idle.set(window.__idle.rules.newGame(42)));
+        await page.waitForFunction(() => !!window.__idle.state.table);
+      }
       await page.evaluate(`(${setup.toString()})(window)`);
       await page.waitForTimeout(1300); // let the payout pop fade
-      const found = await findLayoutDefects(page, '.il-app', { parts: PARTS, forbidScroll: true });
+      const found = await findLayoutDefects(page, scene === 'fresh' ? '.il-opening-screen' : '.il-app', { parts: PARTS, forbidScroll: true });
       for (const d of found) defects.push(`${size.name}/${scene}: ${d}`);
+      const cardOutside = await page.locator('.il-hand-position').evaluateAll(cards => cards.some(card => {
+        const rect = card.getBoundingClientRect();
+        return rect.left < 0 || rect.top < 0 || rect.right > innerWidth || rect.bottom > innerHeight;
+      }));
+      if (cardOutside) defects.push(`${size.name}/${scene}: a hand card escapes the viewport`);
       await page.screenshot({ path: path.join(out, `${scene}-${size.name}.png`) });
       await page.close();
     }
   }
-  // Drag play: a playable tableau card onto its foundation, then the stock onto Banks.
-  const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
-  await page.goto(`${base}/idle.html?seed=42`, { waitUntil: 'networkidle' });
-  const drag = async (from, to) => {
-    const a = await from.boundingBox(), b = await to.boundingBox();
-    await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2);
-    await page.mouse.down();
-    await page.mouse.move(a.x + a.width / 2 + 20, a.y + a.height / 2 + 20, { steps: 4 });
-    await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 8 });
-    await page.mouse.up();
-    await page.waitForTimeout(100);
-  };
-  const legal = await page.evaluate(() => {
-    const { state: s, rules: R } = window.__idle;
-    for (let i = 0; i < s.table.piles.length; i++) for (let f = 0; f < s.table.foundations.length; f++) if (R.canPlayPile(s, i, { kind: 'foundation', index: f })) return { i, f };
-    return null;
-  });
-  if (legal) {
-    const before = await page.evaluate(() => window.__idle.state.receipts);
-    await drag(page.locator('.il-pile').nth(legal.i).locator('.vg-pile-top'), page.locator('.il-foundation').nth(legal.f));
-    const after = await page.evaluate(() => window.__idle.state.receipts);
-    if (after !== before + 1) defects.push('drag: a legal tableau card did not land on its foundation');
-  } else defects.push('drag: seed 42 has no legal opening play to test');
-  const draws = await page.evaluate(() => window.__idle.state.draws);
-  await drag(page.locator('.il-stock'), page.locator('.il-foundation').last());
-  if (await page.evaluate(() => window.__idle.state.draws) !== draws + 1) defects.push('drag: the stock did not turn onto a foundation');
-  // Out of stock and moves: the table moves itself on to the next site.
-  const site0 = await page.evaluate(() => { const { state: s, set } = window.__idle; set({ ...s, table: { ...s.table, stock: [], piles: s.table.piles.map(() => []) } }); return s.shiftIndex; });
-  await page.waitForTimeout(3600);
-  if (await page.evaluate(() => window.__idle.state.shiftIndex) === site0 && await page.evaluate(() => window.__idle.state.phase) === 'day' && await page.evaluate(() => window.__idle.state.day) === 1)
-    defects.push('wrap-up: the table did not move on by itself');
-  // Ctrl auto-solve: a tap plays exactly one receipt, a hold keeps playing; flights clean up.
-  const planned = () => page.evaluate(() => window.__idle.rules.planReceipts(window.__idle.state).length);
-  const receipts = () => page.evaluate(() => window.__idle.state.receipts);
-  if (await planned() > 0) {
-    const r0 = await receipts();
-    await page.keyboard.down('Control'); await page.waitForTimeout(60); await page.keyboard.up('Control');
-    await page.waitForTimeout(500);
-    if (await receipts() !== r0 + 1) defects.push(`ctrl: a tap played ${(await receipts()) - r0} receipts, not 1`);
-  } else defects.push('ctrl: no planned receipt to test the tap');
-  if (await planned() > 1) {
-    const r0 = await receipts();
-    await page.keyboard.down('Control'); await page.waitForTimeout(1400); await page.keyboard.up('Control');
-    await page.waitForTimeout(300);
-    if (await receipts() < r0 + 2) defects.push('ctrl: holding Ctrl did not keep playing');
+  const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, reducedMotion: 'reduce' });
+  await page.goto(`${base}/idle.html?seed=42&iso=0`, { waitUntil: 'networkidle' });
+  const tap = page.getByRole('button', { name: 'Tap the starfield to deal' });
+  await tap.waitFor();
+  const box = await tap.boundingBox();
+  const viewport = page.viewportSize();
+  if (!box || box.x !== 0 || box.y !== 0 || box.width !== viewport.width || box.height !== viewport.height) {
+    defects.push('the starting starfield does not fill the viewport');
   }
-  await page.waitForTimeout(400);
-  if (await page.locator('.il-flight').count()) defects.push('flight: a receipt flight clone was left behind');
-  await page.screenshot({ path: path.join(out, 'after-ctrl-1280.png') });
+  if (await page.locator('.il-hud, .il-village, .il-hand-position, .stellar-stage .card:visible').count()) {
+    defects.push('opening exposed another pane, the hand, or dealt cards');
+  }
+  await tap.click();
+  await page.getByText('0 / 22 receipts').waitFor();
+  const read = () => page.evaluate(() => window.__idle.state.awakening);
+  const fresh = (await read()).stellar;
+  if (fresh.state.phase === 'play') {
+    const routes = (slots, rank, remaining) => {
+      if (!remaining) return 1;
+      let count = 0;
+      for (const [name, slot] of Object.entries(slots)) {
+        if (!slot.top || slot.top === 'unknown-refill') continue;
+        const nextRank = fresh.cards[slot.top].rank;
+        if (![1, 12].includes(Math.abs(nextRank - rank))) continue;
+        const next = { ...slot, v: [...slot.v], s: [...slot.s] };
+        const side = next.v.length && next.s.length ? next.turn : next.v.length ? 'v' : next.s.length ? 's' : null;
+        next.top = side ? next[side].shift() : null;
+        if (side) {
+          next.turn = side === 'v' ? 's' : 'v';
+          if (!next[side].length) next[side].push('unknown-refill');
+        }
+        count += routes({ ...slots, [name]: next }, nextRank, remaining - 1);
+        if (count >= 4) break;
+      }
+      return count;
+    };
+    if (routes(fresh.state.slots, fresh.cards[fresh.state.found.at(-1)].rank, 4) < 4) {
+      defects.push('fresh stellar opening offered fewer than four stock-free receipt routes');
+    }
+  } else defects.push('fresh stellar opening did not select a foundation');
+  await page.evaluate(() => {
+    const { state, rules } = window.__idle;
+    const hand = rules.newGame(state.seed).hand;
+    localStorage.setItem('exploritaire.idle.lost-glen.v1', JSON.stringify({
+      ...state, hand, awakening: { ...state.awakening, tile: null },
+    }));
+  });
+  await page.goto(`${base}/idle.html?iso=0`, { waitUntil: 'networkidle' });
+  await page.locator('.il-stellar[data-started="true"][data-active="true"]').waitFor();
+  if (await page.evaluate(() => window.__idle.state.hand.length)) {
+    defects.push('the restored stellar deal retained an unplayed Cir card');
+  }
+  await page.keyboard.press('ControlLeft');
+  await page.getByText('1 / 22 receipts').waitFor();
+  await page.keyboard.press('ControlRight');
+  await page.getByText('2 / 22 receipts').waitFor();
+  await page.keyboard.down('ControlLeft');
+  await page.waitForFunction(() => window.__idle.state.awakening.stellar.receipts >= 4);
+  await page.keyboard.up('ControlLeft');
+  const stoppedAt = (await read()).stellar.receipts;
+  await page.waitForTimeout(500);
+  if ((await read()).stellar.receipts !== stoppedAt) defects.push('Ctrl hold continued after release');
+  for (let draw = 0; draw < 13; draw++) {
+    await page.getByRole('button', { name: 'Draw stock' }).click();
+  }
+  for (let action = 0; action < 180; action++) {
+    const opening = await read();
+    if (opening.cleared) break;
+    const { state, cards } = opening.stellar;
+    if (state.phase === 'pick') {
+      await page.locator('.stellar-board .card.pickable').first().press('Enter');
+      continue;
+    }
+    const rank = cards[state.found.at(-1)].rank;
+    const legal = Object.values(state.slots).map(slot => slot.top)
+      .find(id => id && [1, 12].includes(Math.abs(cards[id].rank - rank)));
+    if (legal) await page.locator(`.stellar-board .card[data-id="${legal}"]`).press('Enter');
+    else await page.getByRole('button', { name: 'Draw stock' }).click();
+  }
+  if ((await read()).stellar.receipts !== 22) defects.push('stellar opening did not end at 22 receipts');
+  await page.getByText('First iteration complete').waitFor();
+  const cir = page.getByRole('button', { name: 'Play Cir', exact: true });
+  await page.locator('.il-cir-constellation[data-lit="22"][data-paint-phase="complete"]').waitFor();
+  await cir.waitFor();
+  if (await cir.count() !== 1 || await page.locator('.il-village').count()) defects.push('completion should award exactly one Cir holocard');
+  await page.reload({ waitUntil: 'networkidle' });
+  await cir.press('Enter');
+  await page.locator('.il-summoned-cir').waitFor();
+  if (await cir.count()) defects.push('played Cir stayed in the hand');
+  await page.reload({ waitUntil: 'networkidle' });
+  await page.locator('.il-summoned-cir').waitFor();
+  if (await cir.count()) defects.push('reloading awarded a second Cir holocard');
+  await page.goto(base + '/idle.html?fresh&seed=42', { waitUntil: 'networkidle' });
+  await page.keyboard.press('ControlLeft');
+  await page.getByText('1 / 22 receipts').waitFor();
   await browser.close();
   console.log(defects.length ? defects.join('\n') : 'idle layout: no defects');
   process.exit(defects.length ? 1 : 0);

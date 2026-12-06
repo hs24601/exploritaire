@@ -1,7 +1,7 @@
 // Ctrl auto-solve (GAME.md standing rule, 2026-11-25): tap either Ctrl to play exactly the
 // first receipt of the best known legal sequence; hold it to keep replanning and playing until
 // the last Ctrl is released or legal moves run out. The Auto button does the same for touch.
-// Receipts go through the ordinary play path (with their flight). Stock draws stay manual.
+// Receipts go through the ordinary play path (with their flight). Hand cards stay manual.
 // Manual input, focus loss and a hidden tab stop it.
 import { useEffect, useRef } from 'react';
 import { createWorldRailAutoPlay } from '../../book/worldRailAutoPlay';

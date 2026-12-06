@@ -12,7 +12,4 @@
 .vg-iso-label.is-locked .vg-chip-meta { color: var(--muted); }
 .vg-iso-label.is-forest { --accent: var(--forest); }
 .vg-iso-label.is-berries { --accent: var(--berries); }
-.vg-iso-status { position: absolute; z-index: 2; left: 50%; bottom: var(--pad, 16px); transform: translateX(-50%); max-width: calc(100% - 2 * var(--pad, 16px));
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; pointer-events: none;
-  padding: 3px 10px; border-radius: 6px; background: #191d19; color: #fff8df; font-size: 16px; font-variant-numeric: tabular-nums; }
 .vg-iso-toggle { pointer-events: auto; color: var(--text); }

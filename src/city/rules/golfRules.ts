@@ -1,3 +1,5 @@
+import { arrangeReceiptTops, findReceiptDeal, hasColumnReceiptSequences } from '../../components/receiptDeal';
+
 /** Seven-column golf for gathering: exposed column cards play ±1 (A/K wrap) onto the foundation; stock draws set a new foundation. */
 
 export type Rng = { seed: number };
@@ -21,10 +23,26 @@ export function dealGolf(seed: number, foundationRank?: number): Golf {
   const rng = { seed };
   const deck: GolfCard[] = [];
   for (let s = 0; s < 4; s++) for (let r = 1; r <= 13; r++) deck.push({ id: s * 13 + r, rank: r });
-  for (let i = deck.length - 1; i > 0; i--) { const j = Math.floor(nextRandom(rng) * (i + 1)); [deck[i], deck[j]] = [deck[j], deck[i]]; }
-  const columns: GolfCard[][] = Array.from({ length: GOLF_COLUMNS }, () => []);
-  for (let row = 0; row < GOLF_DEPTH; row++) for (let c = 0; c < GOLF_COLUMNS; c++) columns[c].push(deck.pop()!);
-  return { columns, stock: deck, foundation: foundationRank ? { id: 1000, rank: foundationRank } : null, streak: 0, receipts: 0 };
+  const foundation = foundationRank ? { id: 1000, rank: foundationRank } : null;
+  const layout = () => {
+    const stock = [...deck];
+    const columns: GolfCard[][] = Array.from({ length: GOLF_COLUMNS }, () => []);
+    for (let row = 0; row < GOLF_DEPTH; row++) for (const column of columns) column.push(stock.pop()!);
+    return { columns, stock, foundation, streak: 0, receipts: 0 };
+  };
+  return findReceiptDeal(() => {
+    for (let i = deck.length - 1; i > 0; i--) {
+      const j = Math.floor(nextRandom(rng) * (i + 1));
+      [deck[i], deck[j]] = [deck[j], deck[i]];
+    }
+    return layout();
+  }, deal => hasColumnReceiptSequences(deal.columns, foundation ?? deal.stock[deal.stock.length - 1],
+    (card, top) => adjacent(card.rank, top.rank)), () => {
+    const openingSlot = deck.length - GOLF_COLUMNS * GOLF_DEPTH - 1;
+    const rank = foundation?.rank ?? deck[openingSlot].rank;
+    arrangeReceiptTops(deck, Array.from({ length: 4 }, (_, i) => openingSlot + 1 + i), rank, openingSlot);
+    return layout();
+  });
 }
 
 export const exposed = (g: Golf, col: number) => g.columns[col][g.columns[col].length - 1];

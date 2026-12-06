@@ -147,6 +147,9 @@ it('collects a spilled card once and sequences it through a matching foundation'
   game = reduce(game, { type: 'aspen-land' });
   const rank = activeAspen(game.aspen)!.spill!;
   game = reduce(game, { type: 'aspen-collect', tree: 0 });
+  expect(game.aspen!.target).toBeNull();
+  expect(game.aspen!.trees[0]!.phase).toBe('felled');
+  expect(reduce(game, { type: 'aspen-collect', tree: 0 })).toBe(game);
   game = reduce(game, { type: 'aspen-gather-card', tree: 0 });
   expect(game.aspenCards).toEqual([rank]);
   expect(reduce(game, { type: 'aspen-gather-card', tree: 0 })).toBe(game);
@@ -610,4 +613,18 @@ describe('the slice loop', () => {
     const days = [1, 2, 3, 4, 5, 6, 7, 8].map(seed => playSlice(seed)).map(g => (rank(g.village) >= 2 ? g.day : Infinity));
     for (const d of days) expect(d).toBeLessThanOrEqual(12);
   });
+});
+
+it('returns a completed resource run to the overview without losing its haul', () => {
+  let game = reduce(newGame(42), { type: 'start', surface: 'berries' });
+  const active = game.active!;
+  game = { ...game, active: { ...active, run: { ...active.run,
+    piles: [{ cards: [{ id: 999, rank: 2, yield: 1 }] }], stock: [],
+    foundation: [{ id: 998, rank: 1, yield: 0 }] } } };
+  const food = game.village.resources.food;
+  game = reduce(game, { type: 'play', pile: 0 });
+  expect(game.view).toBe('village');
+  expect(game.active).toBeNull();
+  expect(game.lastRun?.surface).toBe('berries');
+  expect(game.village.resources.food).toBe(food + 1);
 });

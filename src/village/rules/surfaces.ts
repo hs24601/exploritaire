@@ -1,4 +1,5 @@
-import { rng, shuffledDeck, type Card, type Pile, type Rank, type Run } from './golf';
+import { foundationTop, legalPlays, play, rng, shuffledDeck, type Card, type Pile, type Rank, type Run } from './golf';
+import { findReceiptDeal, hasReceiptSequences } from '../../components/receiptDeal';
 
 export type SurfaceId = 'forest' | 'berries' | 'quarry';
 export type ResourceId = 'lumber' | 'food' | 'stone';
@@ -24,6 +25,31 @@ function baseRun(piles: Pile[], stock: Card[], fellBonus = 0): Run {
   return {
     piles, stock, wrap: WRAP, foundation: [{ ...first, unripe: false, hidden: false }],
     receipts: 0, earned: 0, bonus: 0, draws: 0, chain: 0, bestChain: 0, felled: 0, fellBonus,
+  };
+}
+
+const qualifies = (run: Run) => hasReceiptSequences(run, state => legalPlays(state).map(pile => play(state, pile)));
+
+function qualifyingDeal(deal: SurfaceDef['deal']): SurfaceDef['deal'] {
+  return (seed, location) => {
+    const next = rng(seed ^ 0x527ac821);
+    let candidateSeed = seed;
+    return findReceiptDeal(() => {
+      const run = deal(candidateSeed, location);
+      candidateSeed = Math.floor(next() * 0x7fffffff);
+      return run;
+    }, qualifies, run => {
+      const start = foundationTop(run)!.rank;
+      // Two playable copies of each successive rank give four distinct four-card paths.
+      const piles = run.piles.map((pile, index) => {
+        if (index >= 4) return pile;
+        const cards = pile.cards.slice();
+        cards[cards.length - 1] = { ...cards[cards.length - 1], rank: ((start + index % 2) % 13 + 1) as Rank,
+          hidden: false, leafCovered: false, unripe: false };
+        return { ...pile, cards };
+      });
+      return { ...run, piles };
+    });
   };
 }
 
@@ -89,16 +115,16 @@ function dealQuarry(seed: number, location: 0 | 1 = 0): Run {
 }
 
 export const SURFACES: Record<SurfaceId, SurfaceDef> = {
-  forest: { id: 'forest', name: 'Forest', skill: 'Forestry', resource: 'lumber', layout: 'columns', deal: dealForest,
+  forest: { id: 'forest', name: 'Forest', skill: 'Forestry', resource: 'lumber', layout: 'columns', deal: qualifyingDeal(dealForest),
     locations: [{ name: 'Birch Stand', note: 'Light timber', masteryNeeded: 1 },
       { name: 'Old Oaks', note: 'Two-column trees', masteryNeeded: 3,
         twist: `Two columns make a tree. A column pays only once it's finished; finish both to fell the tree for +${OLD_OAK_FELL_BONUS}.` }],
     twist: `Clear a trunk to fell the birch for +${FELL_BONUS}. Choose which way it falls: its crown lands on the tree beside it.` },
-  berries: { id: 'berries', name: 'Berry Patch', skill: 'Foraging', resource: 'food', layout: 'grid', deal: dealBerries,
+  berries: { id: 'berries', name: 'Berry Patch', skill: 'Foraging', resource: 'food', layout: 'grid', deal: qualifyingDeal(dealBerries),
     locations: [{ name: 'Sunny Hedge', note: 'Berries hide under leaves', masteryNeeded: 1 },
       { name: 'Bramble Thicket', note: 'Greener, 2 food a berry', masteryNeeded: 3, twist: 'Green berries ripen when a bush beside them is picked.' }],
     twist: 'Pick a berry to brush aside leaves on neighbouring bushes and reveal the berries underneath.' },
-  quarry: { id: 'quarry', name: 'Quarry', skill: 'Mining', resource: 'stone', layout: 'shafts', deal: dealQuarry,
+  quarry: { id: 'quarry', name: 'Quarry', skill: 'Mining', resource: 'stone', layout: 'shafts', deal: qualifyingDeal(dealQuarry),
     locations: [{ name: 'Rubble Pit', note: 'Shallow stone', masteryNeeded: 1 }, { name: 'Deep Seam', note: 'Richer at depth', masteryNeeded: 3 }],
     twist: 'Rock is hidden until you dig to it. Deeper rock pays more.' },
 };

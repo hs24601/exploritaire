@@ -1,4 +1,5 @@
 import { adjacent, rng, shuffledDeck, type Rank } from './golf';
+import { findReceiptDeal, hasReceiptSequences, validReceiptSteps } from '../../components/receiptDeal';
 
 export const INSPIRATION_COLUMN = 4;
 export const SAPLING_DEPTH = 4;
@@ -12,11 +13,21 @@ export interface SaplingRun {
   collected?: boolean;
 }
 
-export function dealSapling(seed: number): SaplingRun {
-  const deck = shuffledDeck(rng(seed));
+function saplingCandidate(random: () => number): SaplingRun {
+  const deck = shuffledDeck(random);
   const piles = Array.from({ length: 7 }, (_, column) => column === INSPIRATION_COLUMN
     ? [5, 4, 3, 2] as Rank[] : Array.from({ length: SAPLING_DEPTH }, () => deck.pop()!));
   return { piles, foundation: 1, stock: [13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1], inspiration: SAPLING_DEPTH, collected: false };
+}
+
+export function dealSapling(seed: number): SaplingRun {
+  const random = rng(seed);
+  return findReceiptDeal(() => saplingCandidate(random),
+    run => hasReceiptSequences(run, state => validReceiptSteps(state, state.piles.length, playSapling)),
+    run => {
+      for (let i = 0; i < 4; i++) run.piles[i][SAPLING_DEPTH - 1] = (2 + i % 2) as Rank;
+      return run;
+    });
 }
 
 export function saplingAccepts(run: SaplingRun, column: number): boolean {

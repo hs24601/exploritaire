@@ -243,7 +243,6 @@
 /* Hovered 1012 cards rise above the fan and expand around their center. */
 @media (hover:hover) and (pointer:fine) {
  .ability-fan-overlay:is([data-scenario='1012'],[data-scenario='111'],[data-scenario='100'],[data-scenario='101'],[data-scenario='102'],[data-scenario='103'],[data-scenario='104'],[data-scenario='105']) .ability-fan__scroll { overflow:visible; }
- .ability-fan-overlay:is([data-scenario='1012'],[data-scenario='111'],[data-scenario='100'],[data-scenario='101'],[data-scenario='102'],[data-scenario='103'],[data-scenario='104'],[data-scenario='105']) .ability-fan--full-face .ability-fan__card:hover { z-index:300; transform:rotate(var(--fan-angle,0deg)) scale(1.25); }
 }
 
 /* The target-sized drag token makes its visible footprint the hitbox. */
@@ -287,3 +286,10 @@
 
 .ability-fan__card.fast-swipes-hand>.trading-card-stage{width:200%;height:200%;transform:scale(.5);transform-origin:top left}
 .ability-fan__card.fast-swipes-hand .trading-card-stage>.details-card.trading-card{width:100%;height:100%}
+
+@media (hover: hover) and (pointer: fine) {
+  .ability-fan--full-face .ability-fan__card:hover {
+    z-index: 300 !important;
+    scale: 1.08;
+  }
+}

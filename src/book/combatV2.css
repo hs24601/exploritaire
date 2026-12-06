@@ -1,0 +1,100 @@
+.combat-v2{position:fixed;inset:0;z-index:40;pointer-events:none;color:#edf0ff;font:14px Georgia,serif;--cv-w:44px;--cv-h:var(--cv-w)}
+.combat-v2[hidden],.combat-v2 [hidden]{display:none!important}
+body:has(.combat-v2:not([hidden])) .castle-title,body:has(.combat-v2:not([hidden])) #fps-readout{display:none!important}
+.cv2-dock{position:absolute;bottom:10px;left:50%;translate:-50% 0;display:flex;gap:10px;align-items:end}
+.cv2-member{padding:5px;border:1px solid #9baed53d;border-radius:8px;background:linear-gradient(160deg,#10182bd4,#080e1bcc);box-shadow:0 4px 12px #0005;pointer-events:auto}
+.cv2-member-head{display:flex;align-items:center;margin-bottom:4px;font-size:12px;white-space:nowrap;color:#d8dfef}
+.cv2-grid{display:grid;grid-template-columns:repeat(3,var(--cv-w));grid-template-rows:repeat(3,var(--cv-h));gap:2px}
+/* Stellar's inset star-glass rim and luminous ranks, packed into square tiles.
+   The beveled lip is decoration, not a reserve card or a second interaction. */
+.cv2-card{position:relative;isolation:isolate;display:flex;align-items:center;justify-content:center;box-sizing:border-box;width:var(--cv-w);height:var(--cv-h);padding:2px;border:1px solid #99a8d288;border-radius:6px;color:#edf0ff;background:radial-gradient(circle at 50% 46%,#96b4ff29,transparent 65%),linear-gradient(165deg,#28365d,#090e23);box-shadow:inset 0 0 0 3px #91a4d51c,inset 0 1px 0 #d3deff33,0 2px 4px #0006;font:300 24px/1 system-ui,sans-serif;text-shadow:0 0 10px #aac8ff77;cursor:pointer;touch-action:none;user-select:none;pointer-events:auto}
+.cv2-card::before{content:"";position:absolute;z-index:-1;inset:20%;pointer-events:none;background:linear-gradient(90deg,transparent 49%,#bed2ff29 49% 51%,transparent 51%),linear-gradient(0deg,transparent 49%,#bed2ff29 49% 51%,transparent 51%);mask:radial-gradient(circle,#000,transparent 70%)}
+.cv2-grid .cv2-card::after{content:"";position:absolute;left:4px;right:4px;top:3px;height:3px;border-radius:3px;background:linear-gradient(180deg,#c9d7ff29,transparent);pointer-events:none}
+.cv2-card:focus-visible{outline:2px solid #f9dda0;outline-offset:2px}.cv2-card:disabled{cursor:default;opacity:.45}
+.cv2-foundation{border:2px solid #e2bd70;background:radial-gradient(ellipse,#75613277,#202c37);box-shadow:inset 0 0 12px #f4d49122,0 3px 8px #0007;cursor:default}
+.cv2-hud{position:absolute;top:64px;left:50%;translate:-50% 0;display:flex;gap:8px;align-items:center;pointer-events:auto}.cv2-enemy{padding:7px 10px;background:#14222bd9;border:1px solid #b8beaa66;border-radius:7px;white-space:nowrap}.cv2-enemy meter{display:block;width:100%;height:7px;margin-top:4px}.cv2-control{width:36px;height:36px;font-size:24px}
+.cv2-flight{position:fixed;z-index:150;pointer-events:none;--cv-w:44px;--cv-h:var(--cv-w)}
+@media(max-width:600px){.cv2-dock{gap:8px;bottom:8px}.cv2-hud{top:68px;gap:6px}}
+@media(max-height:500px){.combat-v2{--cv-w:38px}.cv2-dock{bottom:8px}.cv2-hud{top:16px}.cv2-member-head{font-size:12px}}
+@media(prefers-reduced-motion:reduce){.combat-v2 *{animation:none!important;transition:none!important}}
+
+/* Timed tactical variant: the foundation belongs to the field, independently of the enemy HUD. */
+.cv2-field-foundation{position:absolute;left:50%;top:49%;translate:-50% -50%;pointer-events:none;box-shadow:0 0 25px #dcb86b35,inset 0 0 12px #f4d49122}
+.cv2-hud{top:18px;width:calc(100% - 24px);max-width:560px;flex-wrap:wrap;justify-content:center;gap:6px}
+.cv2-enemy{font:13px Georgia,serif;color:#edf0ff;min-width:146px;text-align:left;pointer-events:auto;cursor:default}.cv2-enemy:not(:disabled){cursor:crosshair;border-color:#f0cd83}
+.cv2-control,.cv2-ap,.cv2-move-confirm{pointer-events:auto;border:1px solid #a8b6d177;border-radius:6px;background:linear-gradient(150deg,#28365def,#101a30ef);color:#edf0ff;cursor:pointer;font:20px system-ui;min-width:36px;height:36px;padding:0 6px}.cv2-control:disabled,.cv2-ap:disabled{opacity:.45;cursor:default}
+.cv2-control:focus-visible,.cv2-ap:focus-visible,.cv2-ability:focus-visible,.cv2-floor-target:focus-visible{outline:2px solid #f3d394;outline-offset:3px}
+.cv2-health{position:relative}.cv2-health meter{appearance:none}.cv2-health meter::-webkit-meter-bar{background:#283a40;border:0}.cv2-health meter::-webkit-meter-optimum-value{background:#aecb93}.cv2-pending{position:absolute;top:1px;bottom:1px;background:#ffca83b0;pointer-events:none}
+.cv2-enemy .cv2-stagger{height:5px;margin-top:3px;appearance:none}.cv2-stagger::-webkit-meter-bar{background:#28313d;border:0}.cv2-stagger::-webkit-meter-optimum-value{background:linear-gradient(90deg,#b98544,#ffe1a1)}.cv2-broken{box-shadow:0 0 14px #f3c57966}
+.cv2-clock{display:grid;gap:2px;width:58px;padding:4px 7px;background:#10192ee6;border:1px solid #a8b6d155;border-radius:7px;text-align:center}.cv2-clock-text{font:18px/1.1 system-ui;font-variant-numeric:tabular-nums}.cv2-clock meter{width:100%;height:6px;appearance:none}.cv2-clock meter::-webkit-meter-bar{background:#243444;border:0}.cv2-clock meter::-webkit-meter-optimum-value{background:#d9c591}.combat-v2[data-haste]:not([data-haste=""]) .cv2-clock{border-color:#8ce3e2;box-shadow:0 0 10px #82cce744}
+.cv2-member-head{justify-content:space-between;gap:4px;min-height:24px}.cv2-ap{font:10px system-ui;height:24px;min-width:44px;padding:0 4px}.cv2-active{border-color:#e3c47ba8}.cv2-active .cv2-ap{color:#f5db9b}.cv2-targetable{box-shadow:0 0 16px #82cce755;border-color:#95d8e0}
+.cv2-picker{position:absolute;left:50%;bottom:calc(162px + 2 * var(--cv-w) + 8px);translate:-50% 0;display:flex;justify-content:center;flex-wrap:wrap;gap:6px;width:max-content;max-width:calc(100vw - 24px);padding:8px;border:1px solid #adbbd260;border-radius:10px;background:#0e182bf2;pointer-events:auto;z-index:3}
+.cv2-ability{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:7px;width:70px;height:86px;border:1px solid #9db6d68a;border-radius:7px;color:#edf0ff;background:radial-gradient(ellipse at 40% 25%,#7dc9ce33,transparent 70%),linear-gradient(165deg,#28365d,#090e23);font:14px Georgia,serif;pointer-events:auto;cursor:pointer;touch-action:none;user-select:none}.cv2-ability small{font:11px system-ui;color:#dfc88e}.cv2-ability:disabled{opacity:.4;cursor:default}.cv2-chosen{outline:2px solid #f5d99b;outline-offset:1px}
+.cv2-destinations{position:absolute;inset:0;pointer-events:none}.cv2-floor-target{position:absolute;translate:-50% -50%;width:22px;height:29px;padding:0;border:1px solid #b8ceee88;border-radius:3px;color:#d6e7ff;background:#1a345b66;font:14px system-ui;pointer-events:auto;cursor:pointer}.cv2-floor-target[data-exhausts=true]{border-color:#dfa288}.cv2-floor-target:hover{background:#557eaa99;z-index:1}.cv2-move-confirm{flex-basis:100%;height:34px;font:14px Georgia,serif;color:#c5f0e6}
+.combat-v2[data-tactical=true] .cv2-grid .cv2-card{color:#c1cbe3;opacity:.55;text-shadow:none}
+@media(max-width:600px){.cv2-hud{top:14px;gap:5px}.cv2-enemy{min-width:132px;font-size:12px;padding:6px 8px}.cv2-clock{width:48px}.cv2-control{min-width:32px;width:32px;height:32px}.cv2-picker{bottom:calc(164px + 2 * var(--cv-w) + 8px);width:242px}.cv2-ability{width:72px;height:76px;font-size:13px}.cv2-member-head{font-size:11px}}
+@media(max-height:500px){.cv2-hud{top:10px}.cv2-picker{bottom:12px;left:12px;translate:0;width:235px;max-width:calc(50vw - 20px)}.cv2-ability{width:64px;height:62px;font-size:12px}.cv2-picker:has(.cv2-move-confirm){bottom:135px}.cv2-field-foundation{top:44%}}
+
+.cv2-enemy:disabled{opacity:1;color:#edf0ff}.cv2-floor-target{min-width:0;min-height:0;box-sizing:border-box}.cv2-ap{min-height:24px}.cv2-haste{position:absolute;top:calc(100% + 5px);left:0;padding:3px 6px;border-radius:4px;background:#0d2031d9;color:#b8f1f0;font:11px system-ui}
+@media(max-width:600px){.cv2-hud{left:12px;translate:0;width:calc(100% - 76px);max-width:none;justify-content:flex-start}.cv2-clock{box-sizing:border-box;width:54px}.cv2-enemy{box-sizing:border-box;width:132px}.cv2-control{box-sizing:border-box;padding:0;min-width:30px;width:30px}.cv2-floor-target{width:20px;height:25px}}
+
+.cv2-world-targets{position:absolute;inset:0;pointer-events:none}.cv2-world-target{position:absolute;pointer-events:auto;cursor:crosshair;border:0;padding:0;background:transparent;border-radius:12px;color:transparent}.cv2-world-target:focus-visible{outline:2px dashed #f5d99b;background:#f5d99b19}
+
+.cv2-result{position:absolute;left:50%;top:60%;translate:-50% -50%;width:64px;height:64px;pointer-events:auto;cursor:pointer;border:1px solid #f1d49b;border-radius:50%;background:#142039ed;color:#f1d49b;font:36px system-ui;box-shadow:0 0 30px #f1d49b33}.cv2-result:focus-visible{outline:3px solid #f1d49b;outline-offset:4px}
+
+/* A deliberate launch gate: inspect the dealt field before the party clock begins. */
+.cv2-start-layer{position:absolute;left:50%;top:33%;translate:-50% -50%;z-index:5;pointer-events:none;display:grid;place-items:center}
+.cv2-start-button{min-width:192px;min-height:52px;padding:12px 26px;border:1px solid #f2d89c;border-radius:8px;background:linear-gradient(135deg,#3a4a65ed,#132136f5);color:#fff0c9;font:italic 22px Georgia,serif;letter-spacing:.04em;pointer-events:auto;cursor:pointer;box-shadow:0 0 32px #efcc8229,inset 0 1px 0 #fff4ce55;backdrop-filter:blur(8px)}
+.cv2-start-button:hover{border-color:#fff1bd;box-shadow:0 0 38px #efcc8244}.cv2-start-button:focus-visible{outline:3px solid #f2d89c;outline-offset:5px}
+.cv2-countdown{position:relative;width:112px;height:112px;display:grid;place-items:center;border-radius:50%;color:#fff0c9;background:radial-gradient(circle,#172a42e8,#111a2ba6);box-shadow:0 0 45px #edcc8033,inset 0 0 25px #c4dcff14;backdrop-filter:blur(6px)}
+.cv2-countdown::before{content:"";position:absolute;inset:-5px;border-radius:50%;background:conic-gradient(from -90deg,#f9df9d calc(var(--cv-count-progress,0)*1turn),#8c9fb544 0);mask:radial-gradient(farthest-side,transparent calc(100% - 2px),#000 calc(100% - 2px))}
+.cv2-countdown::after{content:"";position:absolute;inset:7px;border:1px solid #efda9b44;border-radius:50%;pointer-events:none}
+.cv2-count-digit{font:italic 68px/1 Georgia,serif;text-shadow:0 0 24px #f3d69066;animation:cv2-count-beat 1s cubic-bezier(.16,.8,.2,1) both}
+@keyframes cv2-count-beat{0%{scale:1.22;opacity:.35;filter:blur(2px)}25%,80%{scale:1;opacity:1;filter:blur(0)}100%{scale:.95;opacity:.8}}
+.cv2-go{position:absolute;left:50%;top:33%;translate:-50% -50%;pointer-events:none;z-index:5;color:#fff0c9;font:italic 54px Georgia,serif;text-shadow:0 0 32px #f3d69088;animation:cv2-go .5s ease-out forwards}
+@keyframes cv2-go{0%{opacity:0;scale:.8}25%{opacity:1;scale:1}100%{opacity:0;scale:1.25}}
+.combat-v2[data-launch=ready] .cv2-grid .cv2-card,.combat-v2[data-launch=countdown] .cv2-grid .cv2-card{opacity:1;cursor:default}
+@media(prefers-reduced-motion:reduce){.cv2-count-digit,.cv2-go{animation:none!important;filter:none!important}}
+
+@media(max-height:500px){.cv2-start-layer,.cv2-go{top:26%}.cv2-countdown{width:76px;height:76px}.cv2-count-digit{font-size:48px}.cv2-go{font-size:38px}}
+
+.cv2-hand-owner{border-color:#f0d79b99;box-shadow:0 0 18px #eac57c26}.cv2-hand-owner .cv2-ap{color:#ffe3a1;border-color:#f0d79b99}
+
+/* Move is the deliberate scouting exception to tactical concealment. */
+.combat-v2[data-move-reveal=true] .cv2-grid .cv2-card{opacity:1;color:#edf0ff;text-shadow:0 0 10px #aac8ff77;cursor:default}
+.cv2-move-preview{display:flex;flex-basis:100%;justify-content:center;gap:4px;padding:3px 0}.cv2-preview-rank{display:grid;place-items:center;width:25px;height:27px;border:1px solid #b7c8e18a;border-radius:4px;background:#243351;color:#f7edda;font:15px Georgia,serif}
+.combat-v2[data-move-reveal=true] .cv2-field-foundation{z-index:2;background:#26323d}
+
+.cv2-flight,.cv2-flight *{pointer-events:none!important}
+.cv2-world-target.cv2-drop-over{outline:2px solid #f4d38f;background:radial-gradient(ellipse,#f4d38f22,transparent 75%);box-shadow:0 0 24px #f4d38f33}
+.cv2-enemy.cv2-drop-over{border-color:#ffe0a1;box-shadow:0 0 16px #f4d38f66}
+
+/* The center is occupied; spent terrain remains empty until a fresh deal. */
+.cv2-grid-character{grid-area:2 / 2;display:grid;place-items:center;box-sizing:border-box;width:var(--cv-w);height:var(--cv-h);border:1px solid #e9cf8d77;border-radius:50%;background:radial-gradient(circle,#d4b86f29,#182230);color:#f5dda3;font:italic 22px Georgia,serif;box-shadow:0 0 12px #edcf7a19}
+.cv2-grid .cv2-card[data-locked=true]{border-style:dashed;filter:saturate(.3);opacity:.65;box-shadow:inset 0 0 0 3px #91a4d510}
+.cv2-grid .cv2-card[data-locked=true]::after{content:'◆';height:auto;left:auto;right:3px;top:3px;background:none;color:#d8bf87;font:8px system-ui}
+.cv2-grid .cv2-card[data-empty=true]{background:#08101d33;border:1px dashed #a0b2d128;box-shadow:none;opacity:.4}
+.cv2-grid .cv2-card[data-empty=true]::before,.cv2-grid .cv2-card[data-empty=true]::after{display:none}
+.cv2-move-preview{display:grid;grid-template-columns:repeat(3,25px);gap:3px}.cv2-move-preview::after{content:'•';grid-area:2 / 2;display:grid;place-items:center;color:#f5dda3}
+
+/* Living Thread replaces the spatial tableau with two branching timelines. */
+.cv2-dock{flex-direction:column;align-items:stretch;gap:8px;width:320px;max-width:calc(100vw - 28px)}
+.cv2-member{display:flex;align-items:center;gap:12px;position:relative;padding:8px 10px}
+.cv2-member::before{content:'';position:absolute;left:-8px;top:50%;width:8px;border-top:1px solid #c9b77b77}
+.cv2-member-head{flex:1;flex-wrap:wrap;justify-content:flex-start;margin:0;gap:3px;font-size:11px}
+.cv2-member-head .cv2-ap{margin-top:3px}.cv2-branch-mode{display:block;flex-basis:100%;color:#dfca99;font:italic 12px Georgia,serif}
+.cv2-grid.cv2-thread{display:flex;align-items:center;gap:8px;position:relative}
+.cv2-thread::before{content:'';position:absolute;left:0;right:0;top:50%;border-top:1px solid #d6bf8066;pointer-events:none}
+.cv2-thread .cv2-card{z-index:1}.cv2-upcoming{width:36px;height:40px;font-size:21px;opacity:.65;cursor:default;border-style:dashed;pointer-events:none}
+.cv2-move-preview{display:flex;justify-content:center;gap:8px}.cv2-move-preview::after{display:none}
+@media(max-width:380px){.cv2-member{gap:8px;padding:7px}.cv2-grid.cv2-thread{gap:6px}.cv2-upcoming{width:30px}.cv2-member-head{font-size:10px}}
+@media(max-height:500px){.cv2-dock{width:290px;gap:4px}.cv2-member{padding:4px 7px}.cv2-upcoming{height:33px;width:32px}.cv2-member-head{min-height:0}.cv2-branch-mode{font-size:11px}}
+
+/* Bloom: stable petals surround a neutral shared center. */
+.cv2-dock{width:310px;gap:2px}.cv2-bloom{position:relative;align-self:center;width:286px;height:250px;pointer-events:none}
+.cv2-bloom::before{content:'';position:absolute;inset:35px 43px;border:1px solid #b8cae42b;border-radius:50%;pointer-events:none}
+.cv2-petal{position:absolute;left:calc(50% + var(--petal-x));top:calc(50% + var(--petal-y));translate:-50% -50%;width:60px;height:66px;display:flex;flex-direction:column;gap:4px;font-size:27px;border-radius:13px 13px 18px 18px;pointer-events:auto}
+.cv2-petal-owner{font:10px system-ui,sans-serif;color:#dce6f5;text-shadow:none}.cv2-petal[data-source=mochi]{background:radial-gradient(circle at 50% 30%,#709e9a44,transparent 75%),linear-gradient(165deg,#263d50,#0b1927)}
+.cv2-petal[data-match=true]:not(:disabled){border-color:#e8d196;box-shadow:inset 0 0 0 3px #d9c58c24,0 0 12px #efd89424}.cv2-petal:disabled{opacity:.65}
+.cv2-bloom-party{display:flex;gap:6px;pointer-events:auto}.cv2-bloom-party .cv2-member{flex:1;min-width:0;padding:6px}.cv2-bloom-party .cv2-member::before{display:none}.cv2-bloom-party .cv2-member-head{gap:3px;font-size:11px}.cv2-bloom-party .cv2-ap{margin-top:0}
+@media(max-height:500px){.cv2-dock{left:auto;right:12px;translate:0;width:280px}.cv2-bloom{height:208px;width:280px}.cv2-petal{--cv-w:44px;scale:.84}.cv2-petal-owner{font-size:11px}.cv2-bloom-party .cv2-member{padding:4px}}

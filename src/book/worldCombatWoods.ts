@@ -6,7 +6,8 @@ import {createTableauLandscape} from '../proto/tableauLandscape';
 import {createKhadWeed} from '../proto/khadWeedRig';
 import {createMeadowTerrain,createMeadowNavigation,createMeadowSurface} from './castleMeadowNavigation';
 import {createWorldGridRankClearance} from './worldGridRankClearance';
-import {worldGridBoundary} from './worldCombatGridLayout';
+import {worldGridBoundary,worldGridTiles,WORLD_GRID_FIELD} from './worldCombatGridLayout';
+import type {Cell} from './combatV2Rules';
 import {createWorldNavi} from './worldNavi';
 export const COMBAT_WOODS={door:{x:0,y:0,z:6,yaw:Math.PI},enemy:{x:3.3,z:-7.3},reach:2.2};
 /** Exploration Woods retains a decorative Khadroot. The legacy combat adapter
@@ -21,6 +22,10 @@ export async function createWorldCombatWoods(reduced:boolean,combatEnabled=false
  // Card height comes only from authored floor triangles. Tree collision boxes
  // have horizontal tops too, but those must never become part of the card floor.
  const gridTerrain=createMeadowTerrain(floors,terrain.bounds);
+ const fieldTiles=worldGridTiles(boundary).filter(tile=>tile.area>1&&Math.hypot(tile.center.x-enemy.root.position.x,tile.center.z-enemy.root.position.z)>1.8&&terrain.dry(tile.center.x,tile.center.z,.3,gridTerrain.height(tile.center.x,tile.center.z)??0));
+ const fieldCells:Cell[]=fieldTiles.map(tile=>({id:tile.index,x:tile.center.x,y:gridTerrain.height(tile.center.x,tile.center.z)??0,z:tile.center.z,neighbors:[]}));
+ const fieldById=new Map(fieldCells.map(cell=>[cell.id,cell]));
+ for(const cell of fieldCells)for(const offset of [-WORLD_GRID_FIELD.columns,WORLD_GRID_FIELD.columns,-1,1]){const other=fieldById.get(cell.id+offset);if(other&&Math.abs(other.id%WORLD_GRID_FIELD.columns-cell.id%WORLD_GRID_FIELD.columns)+Math.abs(Math.floor(other.id/WORLD_GRID_FIELD.columns)-Math.floor(cell.id/WORLD_GRID_FIELD.columns))===1&&terrain.canWalk(cell,other))cell.neighbors.push(other.id);}
  const foundations=createWorldWoodsRailPreview(scene,(x,z)=>gridTerrain.height(x,z)??0,boundary);
  if(!combatEnabled)foundations.update(false);
  const navi=createWorldNavi(scene,reduced);
@@ -32,6 +37,7 @@ export async function createWorldCombatWoods(reduced:boolean,combatEnabled=false
   enemy:enemy.root,khadroot:enemy,art:{setLow(){},get diagnostics(){return {woods:true,khadroot:true};},update(_time:number){}},
   canTravel(a:{x:number;z:number},b:{x:number;z:number}){return terrain.canWalk({...a,y:0},{...b,y:0});},
   combatEnabled,foundations,navi,gridPickTargets:combatEnabled?foundations.grid.pickTargets:[],
+  combatField:{cells:fieldCells,tiles:fieldTiles,height:(x:number,z:number)=>gridTerrain.height(x,z)??0},
   // Explicit spell-test impact only; receipts never call this or arm an encounter.
   spellImpact(time:number){enemy.hurt(time);},
   selectGridCard(id:string){return combatEnabled&&foundations.grid.select(id);},

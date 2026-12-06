@@ -20,6 +20,7 @@ import { ACTOR_INSPIRATION_MAX, type Card } from '../protoState';
 import { redrawFoundation, redrawOptions, type RedrawSource } from './redraw';
 import { createRandomProtoCard, isAdjacentRank } from './setup';
 import { stockCard } from './skirmish';
+import { findReceiptDeal, hasColumnReceiptSequences } from '../../components/receiptDeal';
 import { COMBAT_SANDBOX_SCENARIOS, isTruefourstar, type CombatSandboxScenarioId } from './battleSandboxScenarios';
 import { fortressWard, keruMods, type InvokeKeruId, type KeruKit, type RarityTier } from './keruInvokeData';
 import { tickKeruCooldown, type KeruInvokeState } from './keruInvoke';
@@ -369,7 +370,21 @@ const verticalCard=createRandomProtoCard;
 export const trainingDeal = (id: CombatSandboxScenarioId, generation: number, incomingRank = 2, blocked = false) => {
  if(isTiledFloor(id))return {tableau:Array.from({length:floorTileCount(id)},()=>[verticalCard()]),stock:Array.from({length:128},verticalCard)};
  if(id==='222' || id==='223')return {tableau:Array.from({length:VERTICAL_ROWS*2},()=>Array.from({length:VERTICAL_LAYERS},verticalCard)),stock:Array.from({length:128},verticalCard)};
- if(id==='999')return {tableau:Array.from({length:7},()=>Array.from({length:4},createRandomProtoCard)),stock:Array.from({length:128},createRandomProtoCard)};
+ if(id==='999'){
+  const seed=Math.floor(Math.random()*0x100000000);
+  let cursor=0;
+  const draw=()=>stockCard(seed,cursor++);
+  const tableau=findReceiptDeal(
+   ()=>Array.from({length:7},()=>Array.from({length:4},draw)),
+   columns=>hasColumnReceiptSequences(columns,{id:'opening',rank:incomingRank},(card,foundation)=>isAdjacentRank(card.rank,foundation.rank)),
+   columns=>{
+    const step=incomingRank>=12?-1:1;
+    for(let i=0;i<4;i++)columns[i][3].rank=incomingRank+step*(1+i%2);
+    return columns;
+   },
+  );
+  return {tableau,stock:Array.from({length:128},draw)};
+ }
  const wrap=(rank:number)=>((rank-1)%13+13)%13+1,offset=incomingRank-2;
  const ranks=blocked?Array.from({length:7},()=>[13,13,13,13]):id==='005'||id==='006'?[
   [9,8,9,3],[1,2,3,4],[13,12,11,6],[6,7,8,10],[10,11,12,1],[4,5,6,7],[8,7,6,13],

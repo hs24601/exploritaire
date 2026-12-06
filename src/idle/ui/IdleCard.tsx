@@ -23,7 +23,7 @@ export function SiteGlyph({ site, className, size = 28 }: { site: SiteId; classN
   return site === 'pond' ? <FishIcon className={className} size={size} /> : <Icon name={site === 'forest' ? 'lumber' : site === 'berries' ? 'food' : 'stone'} className={className} size={size} />;
 }
 
-export function IdleCard({ card, style, combat, className = '' }: { card: ICard; style?: CSSProperties; combat?: boolean; className?: string }) {
+export function IdleCard({ card, style, combat, className = '', showGlyph = true }: { card: ICard; style?: CSSProperties; combat?: boolean; className?: string; showGlyph?: boolean }) {
   if (card.hidden) return <div className={`vg-card is-back ${SITE_CLASS[card.site]} ${className}`} style={style} aria-label="Face-down card" />;
   if (card.slime) {
     return (
@@ -38,7 +38,7 @@ export function IdleCard({ card, style, combat, className = '' }: { card: ICard;
       style={{ ...style, '--bark-x': `${(card.id * 37) % 100}%` } as CSSProperties}
       aria-label={`${label}, ${SITES[card.site].name}${combat ? ', a strike' : ''}`} data-rank={card.rank}>
       <span className="vg-card-rank">{label}</span>
-      <SiteGlyph site={card.site} className="vg-card-glyph" />
+      {showGlyph && <SiteGlyph site={card.site} className="vg-card-glyph" />}
       {combat && <BladeIcon className="il-blade" />}
     </div>
   );
@@ -64,11 +64,11 @@ export function BladeIcon({ className, size = 24 }: { className?: string; size?:
   );
 }
 
-const UTILITY: Record<Exclude<HandCard['kind'], 'number' | 'idea'>, { icon: ReactNode; tip: string }> = {
+const UTILITY: Record<Exclude<HandCard['kind'], 'number' | 'idea' | 'hero' | 'cir'>, { icon: ReactNode; tip: string }> = {
   wild: { icon: <span className="il-wild-star">★</span>, tip: 'Wild: drop on a foundation so it takes any card next.' },
   dig: { icon: <DigIcon />, tip: 'Dig: drop on a column to swap its front card with its back card.' },
   peek: { icon: <Icon name="sun" size={30} />, tip: 'Peek: tap to turn every face-down card face up.' },
-  stock: { icon: <Icon name="clock" size={30} />, tip: 'Second Wind: tap to give this crew 2 more stock.' },
+  stock: { icon: <Icon name="clock" size={30} />, tip: 'Second Wind: tap to add up to two Wilds to your hand.' },
 };
 
 function DigIcon() {
@@ -79,7 +79,7 @@ function DigIcon() {
   );
 }
 
-export function handTip(c: HandCard): string {
+export function handTip(c: Exclude<HandCard, { kind: 'hero' | 'cir' }>): string {
   if (c.kind === 'number') return `${handName(c)}: drag onto any site's foundation it fits, like a tableau card.`;
   if (c.kind === 'idea') {
     const d = BUILDINGS[c.building];
@@ -89,7 +89,7 @@ export function handTip(c: HandCard): string {
 }
 
 
-export function HandFace({ card, style }: { card: HandCard; style?: CSSProperties }) {
+export function HandFace({ card, style }: { card: Exclude<HandCard, { kind: 'hero' | 'cir' }>; style?: CSSProperties }) {
   if (card.kind === 'number') {
     return (
       <div className="vg-card il-hand-face is-number" style={style} aria-label={handName(card)}>

@@ -1,13 +1,20 @@
+import { arrangeReceiptTops, findReceiptDeal, hasColumnReceiptSequences } from '../../components/receiptDeal';
+
 // Idle village golf (idle.html): golf solitaire that powers an unattended village. Pure rules.
 //
 // Worksites are siloed (Eric, 2026-12-01): each deal holds one site's cards only, and the
 // kin crewing that site are its foundations. The kin choose their own work at dawn, from
 // stores, likes, skills, friends, weather and what the village wants to build. A shift runs
-// on a stock budget (kin stamina and skill, site, buildings, weather, crew combos); when the
-// stock is spent and no card can move, the crew's daylight is used up and the table moves on
+// on a stock budget (kin stamina and skill, site, buildings, weather, crew combos); when no
+// card can move, the crew's daylight is used up and the table moves on
 // to the next site by itself. Time passes in these chunks, not per receipt. Long runs pay
 // more; dead deals end early. Kin level up a trait at each site from the receipts they make.
-import { FEATURES, MAP_COLS, MAP_ROWS, SAPLING, GATE, tileIndex, tileAt } from '../../village/rules/map';
+import { FEATURES, MAP_COLS, MAP_ROWS, SAPLING, GATE, tileIndex, tileAt, isGate, isSapling, fogged } from '../../village/rules/map';
+import type { GridCard, GridState } from '../../book/gridTableau.js';
+
+export const OPENING_RECEIPTS = 22;
+export const CIR_CONSTELLATION_ART = `${import.meta.env.BASE_URL}assets/runtime/keru/cir/cir-phoenix-gather-still-v5.png`;
+export interface StellarOpening { state: GridState; cards: Record<string, GridCard>; receipts: number }
 
 export type Rank = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13;
 export type SiteId = 'berries' | 'forest' | 'pond' | 'quarry';
@@ -21,6 +28,8 @@ export type Weather = 'sun' | 'rain' | 'wind';
 export interface ICard { id: number; rank: Rank; site: SiteId; hidden?: boolean; slime?: boolean }
 
 export type HandCard =
+  | { id: number; kind: 'hero' }
+  | { id: number; kind: 'cir' }
   | { id: number; kind: 'number'; rank: Rank }
   | { id: number; kind: 'wild' }
   | { id: number; kind: 'dig' }
@@ -57,6 +66,7 @@ export type Skills = Partial<Record<KinId, Partial<Record<SiteId, number>>>>;
 
 export interface IdleState {
   version: 2;
+  awakening?: { tile: number | null; cleared: boolean; steps?: number; stellar?: StellarOpening; cirPlayed?: boolean; destination?: number; journeyStage?: number };
   seed: number;
   day: number;
   phase: Phase;
@@ -194,7 +204,7 @@ export function clockLabel(minutes: number): string {
 }
 
 /** The idea on the table only takes receipts at the site that makes what it needs. */
-export const ideaHere = (s: IdleState) => !!s.idea && !!s.table && BUILDINGS[s.idea.building].site === s.table.site;
+export const ideaHere = (s: IdleState) => !!s.idea && !!s.table?.foundations.length && BUILDINGS[s.idea.building].site === s.table.site;
 
 export function targetTop(s: IdleState, t: Target): ICard | null | undefined {
   if (!s.table) return undefined;
@@ -219,10 +229,10 @@ export function firstTarget(s: IdleState, card: { rank: Rank }): Target | null {
   return null;
 }
 
-/** The shift is over: no stock left and no tableau card can move. Hand cards may still rescue it. */
+/** The shift is over: no tableau card can move. Hand cards may still rescue it. */
 export function shiftOver(s: IdleState): boolean {
   const t = s.table;
-  if (!t || t.stock.length > 0) return false;
+  if (!t) return false;
   for (let i = 0; i < t.piles.length; i++) for (const target of legalTargets(s)) if (canPlayPile(s, i, target)) return false;
   return true;
 }
@@ -230,6 +240,8 @@ export function shiftOver(s: IdleState): boolean {
 export function handName(c: HandCard | NewHand): string {
   switch (c.kind) {
     case 'number': return `Spare ${rankLabel(c.rank)}`;
+    case 'hero': return 'Hero';
+    case 'cir': return 'Cir';
     case 'wild': return 'Wild';
     case 'dig': return 'Dig';
     case 'peek': return 'Peek';
@@ -290,7 +302,7 @@ function done(w: W): IdleState {
 function say(w: W, text: string, tone: LogLine['tone'] = 'info') { w.log.push({ id: w.nextId++, text, tone }); }
 
 function give(w: W, card: NewHand, why: string) {
-  if (w.hand.length >= HAND_MAX && card.kind !== 'idea') { say(w, `${why}, but the hand is full.`, 'bad'); return; }
+  if (w.hand.filter(c => c.kind !== 'hero' && c.kind !== 'cir').length >= HAND_MAX && card.kind !== 'idea') { say(w, `${why}, but the hand is full.`, 'bad'); return; }
   w.hand.push({ ...card, id: w.nextId++ } as HandCard);
   say(w, `${why}: ${handName(card)} to your hand.`, 'good');
 }
@@ -376,6 +388,30 @@ function deal(w: W, site: SiteId, crew: KinId[], stockCards: number) {
     const pile = piles[Math.floor(w.rand() * cols)];
     pile[pile.length - 2] = { ...pile[pile.length - 2], slime: true };
   }
+  const foundation = foundations[0]?.top;
+  if (foundation) {
+    const cards = [...piles.flat(), ...stock];
+    const packet = ranks.map(rank => ({ rank }));
+    const distribute = () => cards.forEach((card, index) => { card.rank = packet[index].rank; });
+    let first = true;
+    findReceiptDeal(() => {
+      if (!first) {
+        for (let i = packet.length - 1; i > 0; i--) {
+          const j = Math.floor(w.rand() * (i + 1));
+          [packet[i], packet[j]] = [packet[j], packet[i]];
+        }
+        distribute();
+      }
+      first = false;
+      return piles;
+    }, candidate => hasColumnReceiptSequences(candidate, foundation, (card, top) =>
+      !card.hidden && !card.slime && canLand(top, card)), candidate => {
+      const tops = Array.from({ length: 4 }, (_, index) => (index + 1) * shape.depth - 1);
+      arrangeReceiptTops(packet, tops, foundation.rank);
+      distribute();
+      return candidate;
+    });
+  }
   const same = w.table && w.table.site === site;
   w.table = { site, piles, stock, foundations, budget: same ? w.table!.budget : stockCards, used: same ? w.table!.used : 0 };
   w.deals += 1;
@@ -385,7 +421,8 @@ function startShift(w: W) {
   const sh = w.agenda[w.shiftIndex];
   w.table = null;
   if (!sh) return;
-  deal(w, sh.site, sh.crew, sh.budget);
+  // Scheduled crews do not count as kin in play in this slice.
+  deal(w, sh.site, [], sh.budget);
   w.chain = 0;
   const why = sh.crew.map(k => { const t = w.tasks[k]; return t?.kind === 'site' ? `${KIN[k].name} (${t.why})` : KIN[k].name; });
   say(w, `${SITES[sh.site].name}: ${list(why)}${sh.combos.length ? `. ${sh.combos.join(', ')}!` : ''}. ${sh.budget} stock.`);
@@ -409,7 +446,7 @@ function dawn(w: W) {
   w.weather = weathers[Math.floor(w.rand() * weathers.length)];
   w.goals = rollGoals(w);
   w.rankCount = Array(14).fill(0);
-  if (!w.hand.some(c => c.kind === 'idea') && !w.idea && w.ideas.length) give(w, { kind: 'idea', building: w.ideas.shift()! }, 'Overnight the kin dreamt up an idea');
+  if (w.receipts > 0 && !w.hand.some(c => c.kind === 'idea') && !w.idea && w.ideas.length) give(w, { kind: 'idea', building: w.ideas.shift()! }, 'Overnight the kin dreamt up an idea');
   w.tasks = chooseWork(w, w.rand, 'day');
   w.agenda = agendaFrom(w, 'day');
   w.shiftIndex = 0;
@@ -462,7 +499,7 @@ function workOnBuilding(w: W, units: number) {
   if (c.building === 'leanto' && !w.kin.includes('cir')) { w.kin.push('cir'); say(w, 'Cir, a night owl, moves into the Lean-to.', 'good'); }
 }
 
-/** The crew's stock is spent: their daylight is used up. Bank the shift, move the table to the next site. */
+/** Bank the current shift and move the table to the next site. */
 export function endShift(s: IdleState): IdleState {
   if (!s.table) return s;
   const w = work(s);
@@ -535,13 +572,149 @@ function checkGoals(w: W, f: { recent: Rank[] } | null) {
 export function newGame(seed = Date.now() % 2147483647): IdleState {
   const base: IdleState = {
     version: 2, seed, day: 1, phase: 'day', weather: 'sun', nextId: 1, kin: ['mochi', 'banks'], hungry: [], skills: {}, tasks: {}, agenda: [], shiftIndex: 0,
-    table: null, idea: null, hand: [], res: { wood: 0, food: 6, stone: 0 }, buildings: [], construction: null, ideas: IDEA_ORDER.slice(1),
+    table: null, idea: null, hand: [], res: { wood: 0, food: 6, stone: 0 }, buildings: [], construction: null, ideas: IDEA_ORDER.slice(),
     combat: null, chain: 0, bestChain: 0, goals: [], rankCount: Array(14).fill(0), deals: 0, receipts: 0, draws: 0, log: [], pop: null, pulse: null,
   };
   const w = work(base);
-  w.hand = [{ id: w.nextId++, kind: 'idea', building: 'leanto' }, { id: w.nextId++, kind: 'dig' }, { id: w.nextId++, kind: 'wild' }];
+  w.hand = [{ id: w.nextId++, kind: 'cir' }];
   dawn(w);
   return done(w);
+}
+
+export function newOpening(seed?: number): IdleState {
+  return { ...newGame(seed), table: null, agenda: [], hand: [],
+    awakening: { tile: null, cleared: false } };
+}
+
+/** Authored preview checkpoint; never depends on a player's local save. */
+export function openingCheckpoint(seed = 42): IdleState {
+  const state = newOpening(seed);
+  return { ...state, receipts: OPENING_RECEIPTS, hand: [{ id: state.nextId, kind: 'cir' }],
+    nextId: state.nextId + 1, awakening: { tile: null, cleared: true } };
+}
+
+export const CIR_LANDING_TILE = tileIndex(SAPLING.x - 3, SAPLING.y);
+export const CIR_FIRST_TARGET = tileIndex(SAPLING.x - 2, SAPLING.y);
+export const CIR_SAPLING_TILE = tileIndex(SAPLING.x, SAPLING.y);
+
+export function landOpeningCir(state: IdleState): IdleState {
+  if (!state.awakening?.cirPlayed) return state;
+  return { ...state, awakening: { ...state.awakening, tile: CIR_LANDING_TILE, journeyStage: 0 } };
+}
+
+export function beginCirJourney(state: IdleState, destination: number): IdleState {
+  const opening = state.awakening;
+  if (!opening?.cirPlayed || opening.tile === null || state.table || (opening.journeyStage ?? 0) >= 2) return state;
+  const expected = opening.journeyStage === 1 ? CIR_SAPLING_TILE : CIR_FIRST_TARGET;
+  if (destination !== expected) return state;
+  // Reuse the authored darkness deal; movement resolves only after its last receipt.
+  const ready = { ...state, hand: [{ id: state.nextId, kind: 'cir' as const }],
+    awakening: { ...opening, tile: null } };
+  const dealt = summonCir(ready, 27);
+  return { ...dealt, awakening: { ...opening, destination, cleared: false } };
+}
+
+/** State 002: the first darkness deal, before Cir's one-grid movement resolves. */
+export function firstDarknessCheckpoint(seed = 42): IdleState {
+  const reward = openingCheckpoint(seed);
+  const landed = landOpeningCir(playStellarCir(reward, reward.hand[0].id));
+  return beginCirJourney(landed, CIR_FIRST_TARGET);
+}
+
+export function saveStellarOpening(state: IdleState, stellar: StellarOpening): IdleState {
+  if (!state.awakening) return state;
+  const cleared = stellar.receipts >= OPENING_RECEIPTS;
+  const existing = state.hand.find(card => card.kind === 'cir');
+  const award = cleared && !state.awakening.cirPlayed;
+  return { ...state, receipts: stellar.receipts,
+    hand: award ? [existing ?? { id: state.nextId, kind: 'cir' }] : [],
+    nextId: award && !existing ? state.nextId + 1 : state.nextId,
+    awakening: { ...state.awakening, stellar, cleared },
+  };
+}
+
+export function playStellarCir(state: IdleState, cardId: number): IdleState {
+  if (!state.awakening?.cleared || state.awakening.cirPlayed ||
+      !state.hand.some(card => card.id === cardId && card.kind === 'cir')) return state;
+  return { ...state, hand: state.hand.filter(card => card.id !== cardId),
+    awakening: { ...state.awakening, cirPlayed: true } };
+}
+
+const TOUCHDOWN_RADIUS = 3;
+const distance = (a: { x: number; y: number }, b: { x: number; y: number }) =>
+  Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
+
+function openOpeningTile(s: IdleState, tile: number): boolean {
+  if (!Number.isInteger(tile) || tile < 0 || tile >= MAP_COLS * MAP_ROWS) return false;
+  const { x, y } = tileAt(tile);
+  return !isGate(x, y) && !isSapling(x, y) && !fogged(x, y, 1) && !s.buildings.some(b => b.tile === tile);
+}
+
+function validTouchdown(s: IdleState, tile: number): boolean {
+  return openOpeningTile(s, tile) && distance(tileAt(tile), SAPLING) > TOUCHDOWN_RADIUS;
+}
+
+export function canSummonCir(s: IdleState, tile: number): boolean {
+  return s.awakening?.tile === null && s.hand.some(c => c.kind === 'cir') && validTouchdown(s, tile);
+}
+
+export function migrateOpeningTouchdown(s: IdleState): IdleState {
+  const opening = s.awakening;
+  if (!opening) return s;
+  const stellar = opening.stellar;
+  const restored = stellar && (stellar.state.phase === 'play' || stellar.receipts > 0)
+    ? { ...s, receipts: stellar.receipts, hand: s.hand.filter(card => card.kind !== 'cir'),
+      awakening: { ...opening, cleared: stellar.receipts >= OPENING_RECEIPTS } }
+    : s;
+  if (opening.tile === null && restored === s) return s;
+  if (opening.tile !== null && (opening.steps !== undefined || validTouchdown(s, opening.tile))) return restored;
+  const from = opening.tile === null ? SAPLING : tileAt(opening.tile);
+  let tile = opening.tile;
+  let closest = Infinity;
+  for (let i = 0; i < MAP_COLS * MAP_ROWS; i++) {
+    if (!validTouchdown(s, i)) continue;
+    const steps = distance(tileAt(i), from);
+    if (steps < closest) { closest = steps; tile = i; }
+  }
+  return { ...restored, awakening: { ...restored.awakening!, tile, steps: 0 } };
+}
+
+export function reachedSapling(s: IdleState): boolean {
+  const opening = s.awakening;
+  return !!opening?.cleared && opening.tile !== null && (opening.steps ?? 0) >= TOUCHDOWN_RADIUS
+    && distance(tileAt(opening.tile), SAPLING) === 1;
+}
+
+export function canMoveCir(s: IdleState, tile: number): boolean {
+  const opening = s.awakening;
+  return !!opening?.cleared && opening.tile !== null && !reachedSapling(s)
+    && openOpeningTile(s, tile) && distance(tileAt(opening.tile), tileAt(tile)) === 1;
+}
+
+export function moveCir(s: IdleState, tile: number): IdleState {
+  if (!canMoveCir(s, tile) || !s.awakening) return s;
+  return { ...s, awakening: { ...s.awakening, tile, steps: (s.awakening.steps ?? 0) + 1 } };
+}
+
+const OPENING_COLUMNS = 7;
+const OPENING_ROWS = 4;
+export const OPENING_CARD_COUNT = OPENING_COLUMNS * OPENING_ROWS;
+
+export function summonCir(s: IdleState, tile: number): IdleState {
+  if (!canSummonCir(s, tile)) return s;
+  let nextId = s.nextId;
+  const card = (rank: Rank): ICard => ({ id: nextId++, rank, site: 'pond' });
+  const top = card(1);
+  // Read left-to-right from the exposed row, then repeat on the next row up.
+  const piles = Array.from({ length: OPENING_COLUMNS }, (_, col) =>
+    Array.from({ length: OPENING_ROWS }, (_, row) => {
+      const index = (OPENING_ROWS - 1 - row) * OPENING_COLUMNS + col;
+      return card(((index + 1) % 13 + 1) as Rank);
+    }));
+  return { ...s, nextId, awakening: { ...s.awakening, tile, cleared: false, steps: 0 }, combat: null,
+    hand: s.hand.filter(c => c.kind !== 'cir'),
+    table: { site: 'pond', piles, stock: [], budget: 0, used: 0,
+      foundations: [{ kin: 'cir', top, shift: 0, recent: [] }] } };
 }
 
 function uncover(w: W, pile: number) {
@@ -638,6 +811,16 @@ function strideGift(w: W, kin: KinId) {
 function afterReceipt(w: W) {
   const t = w.table!;
   if (tableauLeft(t) > 0) return;
+  if (w.awakening) {
+    if (w.awakening.destination !== undefined) {
+      w.awakening = { ...w.awakening, tile: w.awakening.destination, destination: undefined,
+        journeyStage: (w.awakening.journeyStage ?? 0) + 1, cleared: true };
+      w.table = null;
+      return;
+    }
+    w.awakening = { ...w.awakening, cleared: true };
+    return;
+  }
   // A run-on: the crew clears the deal and keeps going on the stock they have left.
   const r = SITES[t.site].resource;
   w.res[r] += 3;
@@ -650,6 +833,12 @@ export function playPile(s: IdleState, pile: number, t: Target): IdleState {
   if (!canPlayPile(s, pile, t)) return s;
   const w = work(s);
   const card = w.table!.piles[pile].pop()!;
+  if (w.awakening) {
+    w.table!.foundations[0].top = card;
+    w.receipts += 1;
+    afterReceipt(w);
+    return done(w);
+  }
   uncover(w, pile);
   receive(w, card, t);
   afterReceipt(w);
@@ -681,12 +870,14 @@ export function canUseHand(s: IdleState, cardId: number, drop: HandDrop): boolea
   const c = s.hand.find(h => h.id === cardId);
   if (!c || !s.table) return false;
   switch (c.kind) {
+    case 'hero':
+    case 'cir': return false;
     case 'number': return (drop.kind === 'foundation' || drop.kind === 'idea') && (() => { const t = targetTop(s, drop); return t !== undefined && canLand(t, c); })();
     case 'wild': return (drop.kind === 'foundation' && !!s.table.foundations[drop.index]) || (drop.kind === 'idea' && ideaHere(s));
     case 'dig': return drop.kind === 'pile' && (s.table.piles[drop.index]?.length ?? 0) >= 2;
     case 'peek': return drop.kind !== 'idea-slot' && s.table.piles.some(p => p.some(x => x.hidden));
     case 'stock': return drop.kind !== 'idea-slot';
-    case 'idea': return (drop.kind === 'idea-slot' || drop.kind === 'idea') && !s.idea && BUILDINGS[c.building].site === s.table.site;
+    case 'idea': return (drop.kind === 'idea-slot' || drop.kind === 'idea') && s.table.foundations.length > 0 && !s.idea && BUILDINGS[c.building].site === s.table.site;
   }
 }
 
@@ -700,6 +891,7 @@ export function playHand(s: IdleState, cardId: number, drop: HandDrop): IdleStat
     case 'number': receive(w, { id: w.nextId++, rank: c.rank, site: table.site }, drop as Target); afterReceipt(w); break;
     case 'wild':
       if (drop.kind === 'idea') w.idea!.top = null; else table.foundations[(drop as { index: number }).index].top = null;
+      if (table.stock.pop()) table.used += 1;
       say(w, 'Wild: that foundation takes any card next.');
       break;
     case 'dig': {
@@ -714,9 +906,7 @@ export function playHand(s: IdleState, cardId: number, drop: HandDrop): IdleStat
     }
     case 'peek': table.piles = table.piles.map(p => p.map(x => (x.hidden ? { ...x, hidden: false } : x))); say(w, 'Peek: every face-down card turns up.'); break;
     case 'stock':
-      for (let i = 0; i < 2; i++) table.stock.unshift({ id: w.nextId++, rank: randomRank(w), site: table.site });
-      table.budget += 2;
-      say(w, 'Second Wind: the crew finds 2 more stock.');
+      for (let i = 0; i < 2; i++) give(w, { kind: 'wild' }, 'Second Wind finds a Wild');
       break;
     case 'idea': w.idea = { building: c.building, top: null, got: 0 }; say(w, `The ${BUILDINGS[c.building].name} idea is on the table at the ${SITES[table.site].name}.`); break;
   }

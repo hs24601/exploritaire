@@ -38,6 +38,7 @@ import {CastleGroundsNavigation} from './castleGroundsNavigation';
 import {createGroundsAmbiance} from './castleGroundsAmbiance';
 import {createCombatCameraControls} from '../proto/combatCameraControls';
 import {createWoodsHandBoard} from './woodsHandBoardOverlay';
+import {createCombatV2} from './combatV2Overlay';
 import {CastleCameraGestures} from './castleCameraGestures';
 import {createCastleLanterns} from './castleLanterns';
 import {createGroundsWater} from './castleWaterSurface';
@@ -96,11 +97,12 @@ const box = (w: number, h: number, d: number, x: number, y: number, z: number) =
  * Hero in the courtyard on page 117 or at the drawbridge on page 118. */
 const SPLAT_PREFERENCE = 'exploritaire.world-splats.v1';
 export async function startCastleWorld(canvas: HTMLCanvasElement, page: 117 | 118 | 119 | 120 | 1110 | 1111 = 117) {
-  const portals=location.pathname.endsWith('/portals.html');
+  const combatV2=new URLSearchParams(location.search).has('combatv2');
+  const portals=location.pathname.endsWith('/portals.html')||(location.pathname.endsWith('/idle.html')&&(new URLSearchParams(location.search).has('combat')||combatV2));
   const startLocation=page===1111?worldStart(location.search,portals):'grounds';
   const treeArrival=page===1111&&portals&&startLocation==='grounds'?WORLD_TREE_PORTAL_ARRIVAL:undefined;
   let treeOpeningHeld=!!treeArrival;
-  const directCombat = startLocation==='woods' && new URLSearchParams(location.search).has('combat');
+  const directCombat = startLocation==='woods' && (new URLSearchParams(location.search).has('combat')||combatV2);
   const directStart=startLocation!=='woods'&&startLocation!=='grounds';
   let portalControls:ReturnType<typeof createPortalControls>|undefined,pad=emptyPortalPad();
   const workbench=page===1110||page===1111,grounds = page !== 117, natural=page===120||workbench, title = workbench?'World Tree · Paint Studio':natural?'The World Tree': page===119?'Building Bridges':grounds ? 'The castle grounds' : 'The castle';
@@ -489,7 +491,7 @@ export async function startCastleWorld(canvas: HTMLCanvasElement, page: 117 | 11
   const forestMeadow=await meadowLoading;
   const combatWoods=page===1111?await createWorldCombatWoods(reduced):undefined;
   let spellTest:ReturnType<typeof createWoodsSpellTest>|undefined;
-  let handBoard:ReturnType<typeof createWoodsHandBoard>|undefined;
+  let handBoard:ReturnType<typeof createWoodsHandBoard>|ReturnType<typeof createCombatV2>|undefined;
   if(page===1111)loading.report(.88,'Painting the valley');
   const paintedValley=page===1111?await (await import('./worldPaintedValley')).createWorldPaintedValley(renderer,quality==='low',reduced):undefined;
   const paintLab=page===1111?(await import('./worldPaintLab')).createWorldPaintLab(quality==='low',reduced):undefined;
@@ -1589,17 +1591,18 @@ export async function startCastleWorld(canvas: HTMLCanvasElement, page: 117 | 11
       }
     }
     const dt = worldRewardOpen?0:Math.min(.05, (now - last) / 1000); last = now;
-    worldTime+=dt;
+    const combatDt=dt*(combatV2&&handBoard&&'timeScale' in handBoard?handBoard.timeScale:1);
+    worldTime+=combatDt;
     const t = portals?worldTime:now/1000;
-    portalClock += dt;
+    portalClock += combatDt;
     lanterns?.update(t);
     forestMeadow?.art.update(portalClock);
     paintedValley?.art.update(portalClock);
     longs?.art.update(portalClock);
     paintLab?.art.update(portalClock,inMeadow&&activePair?.id==='paint-lab'?hero:undefined);
     spellTest?.update(dt);
-    if(!worldRewardOpen){if(!spellTest?.active)updateHero(dt);if(platform&&mode==='play'&&!inMeadow)stickerInteraction?.update(platform);updateCamera(dt);}naturalGrove?.update(reduced?0:t,hero);
-    combatWoods?.update(camera,reduced?0:portalClock,heroMesh,mode==='play',dt);
+    if(!worldRewardOpen){if(!spellTest?.active)updateHero(combatDt);if(platform&&mode==='play'&&!inMeadow)stickerInteraction?.update(platform);updateCamera(combatDt);}naturalGrove?.update(reduced?0:t,hero);
+    combatWoods?.update(camera,reduced?0:portalClock,heroMesh,mode==='play',combatDt);
     handBoard?.update(portalClock);
     flurryCompanion?.update(inMeadow?meadow!.scene:scene,camera,{x:hero.x,y:platform?.y??surfaceHeight(hero.x,hero.z),z:hero.z,heading:hero.heading},portalClock,reduced,inMeadow?meadow!.surface.height:surfaceHeight,mode==='play'&&!crossing);
     worldFlurry?.update(camera,reduced?0:t,reduced,hero,mode==='play'&&!inMeadow&&!worldRewardOpen);worldFlurry?.setHero(inMeadow?undefined:heroMesh);
@@ -1701,9 +1704,11 @@ export async function startCastleWorld(canvas: HTMLCanvasElement, page: 117 | 11
     freeze:()=>{keys.clear();groundsGestures.clear();navigation?.clear();clearMeadowRoute();platform?.cancelSprint(true);jumpPressed=divePressed=false;},
     impact:()=>combatWoods.spellImpact(portalClock)});
   // ?combat: Hand + Board against the framed Khadroot foundation (UX layer only).
-  if(portals&&combatWoods&&directCombat)handBoard=createWoodsHandBoard({playMeteo:(receipts,impact,done)=>spellTest?.playMeteo(receipts,impact,done)??false,occluders:meadow?.cameraOccluders,canvas,camera,hero:heroMesh,khadroot:combatWoods.khadroot,reduced,
+  if(portals&&combatWoods&&directCombat){const options={playMeteo:(receipts:number,impact:()=>void,done:()=>void)=>spellTest?.playMeteo(receipts,impact,done)??false,occluders:meadow?.cameraOccluders,canvas,camera,hero:heroMesh,khadroot:combatWoods.khadroot,reduced,
     enabled:()=>mode==='play'&&inMeadow&&activePair?.id==='woods'&&!crossing&&!spellTest?.active&&!portalControls?.paused,
-    paused:()=>!!portalControls?.paused});
+    paused:()=>!!portalControls?.paused};
+    handBoard=combatV2?createCombatV2({...options,scene:combatWoods.scene,field:combatWoods.combatField,setHeroPosition(point){hero.x=point.x;hero.z=point.z;hero.speed=0;if(platform)Object.assign(platform,{x:point.x,y:point.y,z:point.z,vx:0,vy:0,vz:0,grounded:true});}}):createWoodsHandBoard(options);
+  }
   renderer.shadowMap.needsUpdate = true;               // the stonework never moves: one shadow pass
   renderer.compile(scene, camera);
   renderWorld();

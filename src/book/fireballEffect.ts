@@ -30,7 +30,7 @@ if(steam>.5)a*=max(0.,sin(vUv.y)-.1);
 vec3 col=mix(vec3(64.,27.,0.)/255.,vec3(79.)/255.,steam);
 col+=vec3(.6,.09,.008)*(1.-steam)*pow(n,3.);gl_FragColor=vec4(col*(.9+grandeur*.15),a);}`;
 const emberMaterial=()=>new THREE.ShaderMaterial({transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,uniforms:{opacity:{value:1}},vertexShader:'attribute float sparkSize;varying float a;void main(){a=sparkSize;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);gl_PointSize=sparkSize;}',fragmentShader:'varying float a;uniform float opacity;void main(){float d=length(gl_PointCoord-.5)*2.;gl_FragColor=vec4(1.,.36,.035,pow(max(0.,1.-d),2.)*opacity);}'});
-export function createFireballEffect(base:string){
+export function createFireballEffect(base:string,options:{transparentComposite?:boolean}={}){
  const scene=new THREE.Scene(),camera=new THREE.OrthographicCamera(0,1,1,0,.1,2000),projectile=new THREE.Group();camera.position.z=1000;scene.add(projectile);
  const textures:THREE.Texture[]=[],loader=new THREE.TextureLoader();let loaded=0,error='';
  const texture=(name:string)=>{const t=loader.load(base+name,()=>loaded++,undefined,e=>{error=String(e);});t.wrapS=t.wrapT=THREE.RepeatWrapping;t.minFilter=THREE.LinearFilter;textures.push(t);return t;};
@@ -48,7 +48,7 @@ export function createFireballEffect(base:string){
  const flashMaterial=new THREE.MeshBasicMaterial({color:new THREE.Color(3,1.1,.13),transparent:true,depthWrite:false,blending:THREE.AdditiveBlending}),flash=new THREE.Mesh(new THREE.SphereGeometry(1,24,16),flashMaterial);scene.add(flash);
  const ringMaterial=new THREE.MeshBasicMaterial({color:new THREE.Color(2,.65,.08),transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,side:THREE.DoubleSide}),ring=new THREE.Mesh(new THREE.RingGeometry(.92,1,64),ringMaterial);scene.add(ring);
  let composer:EffectComposer|undefined,bloom:UnrealBloomPass|undefined,renderPass:RenderPass|undefined,width=0,height=0;
- const compositeMaterial=new THREE.ShaderMaterial({transparent:true,depthTest:false,depthWrite:false,blending:THREE.AdditiveBlending,toneMapped:false,uniforms:{image:{value:null},exposure:{value:2.8}},vertexShader:'varying vec2 uvv;void main(){uvv=uv;gl_Position=vec4(position.xy,0.,1.);}',fragmentShader:`varying vec2 uvv;uniform sampler2D image;uniform float exposure;void main(){vec3 c=texture2D(image,uvv).rgb;gl_FragColor=vec4(vec3(1.)-exp(-max(vec3(0.),c-.018)*exposure*.4),1.);
+ const compositeMaterial=new THREE.ShaderMaterial({transparent:true,premultipliedAlpha:!!options.transparentComposite,depthTest:false,depthWrite:false,blending:THREE.AdditiveBlending,toneMapped:false,uniforms:{image:{value:null},exposure:{value:2.8},transparentComposite:{value:options.transparentComposite?1:0}},vertexShader:'varying vec2 uvv;void main(){uvv=uv;gl_Position=vec4(position.xy,0.,1.);}',fragmentShader:`varying vec2 uvv;uniform sampler2D image;uniform float exposure,transparentComposite;void main(){vec3 c=texture2D(image,uvv).rgb;vec3 light=vec3(1.)-exp(-max(vec3(0.),c-.018)*exposure*.4);gl_FragColor=vec4(light,transparentComposite>.5?max(light.r,max(light.g,light.b)):1.);
 #include <colorspace_fragment>
 }`});
  const composite=new FullScreenQuad(compositeMaterial);

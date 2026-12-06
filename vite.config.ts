@@ -98,13 +98,13 @@ export default defineConfig({
   },
   plugins: [
     {
-      name: 'portals-home',
+      name: 'index-home',
       configureServer(server) {
         server.middlewares.use((req, res, next) => {
           const url = new URL(req.url ?? '/', 'http://localhost');
           if ((req.method === 'GET' || req.method === 'HEAD') && url.pathname === '/') {
             res.statusCode = 302;
-            res.setHeader('Location', `/portals.html${url.search}`);
+            res.setHeader('Location', `/index.html${url.search}`);
             res.setHeader('Cache-Control', 'no-store');
             res.end();
             return;
@@ -862,6 +862,7 @@ export default defineConfig({
         hearth: path.resolve(__dirname, 'hearth.html'),
         village: path.resolve(__dirname, 'village.html'),
         idle: path.resolve(__dirname, 'idle.html'),
+        seamlessProgression: path.resolve(__dirname, 'seamless-progression.html'),
         musicaltableaus: path.resolve(__dirname, '117.html'),
         snowflakeSticker: path.resolve(__dirname, 'snowflake-sticker.html'),
         grid3x3: path.resolve(__dirname, '3xgrid.html'),

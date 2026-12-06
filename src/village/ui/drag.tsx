@@ -1,7 +1,7 @@
 // One pointer-driven drag layer for cards and buildings (mouse, pen and touch).
 // A press that doesn't move is a tap; a drag drops on the element under the
 // pointer that carries data-drop="<kind>" (and data-index when it matters).
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type PointerEvent as RPointerEvent, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type PointerEvent as RPointerEvent, type ReactNode } from 'react';
 
 export interface DragPayload {
   kind: string;
@@ -12,6 +12,8 @@ export interface DragPayload {
   width: number;
   height: number;
   anchor?: 'top-left';
+  /** Skip live hover resolution when a drag only needs its release target. */
+  trackHover?: boolean;
 }
 
 type DropHandler = (payload: DragPayload, target: { drop: string; index: number }) => void;
@@ -52,9 +54,21 @@ function targetAt(x: number, y: number): { drop: string; index: number } | null 
 
 export function DragLayer({ children }: { children: ReactNode }) {
   const [dragging, setDragging] = useState<DragPayload | null>(null);
-  const [pos, setPos] = useState({ x: 0, y: 0 });
   const [over, setOver] = useState<{ drop: string; index: number } | null>(null);
   const session = useRef<DragSession | null>(null);
+  const pointer = useRef({ x: 0, y: 0 });
+  const ghost = useRef<HTMLDivElement>(null);
+
+  const positionGhost = useCallback((payload: DragPayload) => {
+    if (!ghost.current) return;
+    const { x, y } = pointer.current;
+    const left = payload.anchor === 'top-left' ? x : x - payload.width / 2;
+    const top = payload.anchor === 'top-left' ? y : y - payload.height * 0.4;
+    ghost.current.style.translate = `${left}px ${top}px`;
+  }, []);
+  useLayoutEffect(() => {
+    if (dragging) positionGhost(dragging);
+  }, [dragging, positionGhost]);
 
   const begin = useCallback<DragApi['begin']>((e, payload, onDrop, onTap, hold) => {
     if ((e.button !== 0 && e.pointerType === 'mouse') || session.current) return;
@@ -72,10 +86,16 @@ export function DragLayer({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
+    let frame = 0;
+    const clearFrame = () => {
+      cancelAnimationFrame(frame);
+      frame = 0;
+    };
     const move = (e: PointerEvent) => {
       const s = session.current;
       if (!s || e.pointerId !== s.pointerId) return;
       if (!s.moved && Math.hypot(e.clientX - s.start.x, e.clientY - s.start.y) < MOVE_THRESHOLD) return;
+      pointer.current = { x: e.clientX, y: e.clientY };
       if (!s.moved) {
         s.stopHold?.();
         s.moved = true;
@@ -83,12 +103,19 @@ export function DragLayer({ children }: { children: ReactNode }) {
         s.origin.setAttribute('data-vg-drag-origin', '');
         setDragging(s.payload);
       }
-      setPos({ x: e.clientX, y: e.clientY });
-      setOver(targetAt(e.clientX, e.clientY));
+      if (!frame) frame = requestAnimationFrame(() => {
+        frame = 0;
+        positionGhost(s.payload);
+        if (s.payload.trackHover === false) return;
+        const { x, y } = pointer.current;
+        const target = targetAt(x, y);
+        setOver(previous => previous?.drop === target?.drop && previous?.index === target?.index ? previous : target);
+      });
     };
     const up = (e: PointerEvent) => {
       const s = session.current;
       if (!s || e.pointerId !== s.pointerId) return;
+      clearFrame();
       session.current = null;
       s.stopHold?.();
       s.origin?.removeAttribute('data-vg-drag-origin');
@@ -100,6 +127,7 @@ export function DragLayer({ children }: { children: ReactNode }) {
       setOver(null);
     };
     const clearSession = () => {
+      clearFrame();
       session.current?.stopHold?.();
       session.current?.origin?.removeAttribute('data-vg-drag-origin');
       session.current = null;
@@ -116,15 +144,13 @@ export function DragLayer({ children }: { children: ReactNode }) {
       window.removeEventListener('blur', cancel);
       clearSession();
     };
-  }, []);
+  }, [positionGhost]);
 
   return (
     <Ctx.Provider value={{ begin, dragging, over }}>
       {children}
       {dragging && (
-        <div className={`vg-ghost${dragging.anchor === 'top-left' ? ' is-corner-anchored' : ''}`} aria-hidden="true" style={{
-          left: dragging.anchor === 'top-left' ? pos.x : pos.x - dragging.width / 2,
-          top: dragging.anchor === 'top-left' ? pos.y : pos.y - dragging.height * 0.4,
+        <div ref={ghost} className={`vg-ghost${dragging.anchor === 'top-left' ? ' is-corner-anchored' : ''}`} aria-hidden="true" style={{
           width: dragging.width, height: dragging.height,
         }}>
           {dragging.ghost}

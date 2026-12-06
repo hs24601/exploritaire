@@ -2,7 +2,7 @@
 // building on one square grid. The same element becomes the minimap: it scales into
 // the stage's top-left corner while a puzzle is open, and grows back on return.
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
-import { canPlaceDevKin, denPlacementBlocker, surfaceUnlocked, type GameState } from '../rules/game';
+import { canPlaceDevKin, gatheringAvailable, denPlacementBlocker, surfaceUnlocked, type GameState } from '../rules/game';
 import { FEATURES, GATE, MAP_COLS, MAP_ROWS, OUTER_PAD, SAPLING, featureAt, fogged, gridReference, isGate, isSapling, neighboursOf, onVillageGrid, tileAt, tileIndex, worldCoordinate } from '../rules/map';
 import { masteryLevel } from '../rules/mastery';
 import { SURFACE_ORDER, SURFACES, type SurfaceId } from '../rules/surfaces';
@@ -16,6 +16,7 @@ import { useDrag } from './drag';
 import { KinPortrait } from './KinPortrait';
 import { useKinJumbo } from './useKinJumbo';
 import { useSceneCamera } from './useSceneCamera';
+import { useCameraTelemetry } from './cameraTelemetry';
 import { WorldLayers, exposureFor, useVillageLight } from './WorldLayers';
 import { BOOK_MODE, BookSpread, RegionLabels, SiteDetail, zoomTier } from './MapExtras';
 import type { TravelFrame } from './VillageTravel';
@@ -24,8 +25,15 @@ const KIN_HOLD_MS = 550;
 
 export interface Aim { building: BuildingId; tile: number; preview: PlacementPreview }
 
+export interface MapGuide { tile: number; name: string; portrait: string; target?: number }
+
 interface Props {
   game: GameState;
+  showWorksites?: boolean;
+  veiled?: boolean;
+  veiledPlacement?: boolean;
+  placementTiles?: ReadonlySet<number>;
+  guide?: MapGuide;
   travel: TravelFrame;
   layout: StageLayout;
   mini: boolean;
@@ -47,20 +55,20 @@ interface Props {
   onMini: () => void;
 }
 
-function Ground({ tile, transposed, fogLifted }: { tile: number; transposed: boolean; fogLifted: boolean }) {
+function Ground({ tile, transposed, fogLifted, showWorksites }: { tile: number; transposed: boolean; fogLifted: boolean; showWorksites: boolean }) {
   const ground = useRef<HTMLCanvasElement>(null);
   const fog = useRef<HTMLCanvasElement>(null);
   const [artReady, setArtReady] = useState(false);
   const bake = bakeTile(tile, typeof window === 'undefined' ? 1 : window.devicePixelRatio);
   useEffect(() => { let live = true; void loadMapArt().then(() => live && setArtReady(true)); return () => { live = false; }; }, []);
   useEffect(() => {
-    for (const [ref, src] of [[ground, bakeGround(bake)], [fog, bakeFog(bake)]] as const) {
+    for (const [ref, src] of [[ground, bakeGround(bake, showWorksites)], [fog, bakeFog(bake)]] as const) {
       const c = ref.current;
       if (!c) continue;
       c.width = src.width; c.height = src.height;
       c.getContext('2d')!.drawImage(src, 0, 0);
     }
-  }, [bake, artReady]);
+  }, [bake, artReady, showWorksites]);
   const style: CSSProperties = {
     width: MAP_COLS * tile, height: MAP_ROWS * tile,
     transform: transposed ? `translateX(${MAP_ROWS * tile}px) rotate(90deg)` : undefined,
@@ -96,11 +104,11 @@ function kinPosition(i: number, count: number): CSSProperties {
     : { left: `${50 + (i - (count - 1) / 2) * 41}%`, top: '50%' };
 }
 
-export function MapView({ game, layout, mini, denPlacement, placing, aim, selected, onTile, onHover, onFeature, onWanderer, onMini,
+export function MapView({ game, showWorksites = true, veiled = false, veiledPlacement = false, placementTiles, guide, layout, mini, denPlacement, placing, aim, selected, onTile, onHover, onFeature, onWanderer, onMini,
   partyTile, selectedKin, onParty, onKin, onPartyDrop, onGroup, travel }: Props) {
   const inspectKin = useKinJumbo();
   const viewport = useRef<HTMLDivElement>(null);
-  const camera = useSceneCamera(viewport, 'village-map', true, !mini);
+  const camera = useSceneCamera(viewport, 'village-map', true, !mini && !veiled);
   const { begin, dragging, over } = useDrag();
   const sweep = useRef<{ x: number; y: number; pointer: number; moved: boolean } | null>(null);
   const swallowClick = useRef(false);
@@ -120,6 +128,25 @@ export function MapView({ game, layout, mini, denPlacement, placing, aim, select
   const mapY = Math.min(OUTER_PAD * cell, Math.max(layout.h - (layout.rows + OUTER_PAD) * cell,
     layout.mapY * zoom + (camera.manual?.y ?? 0)));
   const fromView = (col: number, row: number) => transposed ? { x: row, y: MAP_ROWS - 1 - col } : { x: col, y: row };
+  const worldFocus = () => {
+    const point = fromView((layout.w / 2 - mapX) / cell - .5, (layout.h / 2 - mapY) / cell - .5);
+    return worldCoordinate(point.x, point.y);
+  };
+  useCameraTelemetry(viewport, 'village-map', () => ({
+    view: 'top-down', manual: !!camera.manual,
+    pan: { x: camera.manual?.x ?? 0, y: camera.manual?.y ?? 0 }, zoom,
+    mapOffset: { x: mapX, y: mapY }, tilePixels: tile, cellPixels: cell, transposed,
+    worldFocus: worldFocus(),
+    layout: { width: layout.w, height: layout.h, columns: layout.cols, rows: layout.rows },
+  }), {
+    readFrame: () => ({ worldFocus: worldFocus(), zoom }),
+    applyFrame: shot => {
+      const point = toView(SAPLING.x + shot.worldFocus.x, SAPLING.y - shot.worldFocus.y, transposed);
+      camera.setView({ zoom: shot.zoom,
+        x: layout.w / 2 - (point.x + .5) * tile * shot.zoom - layout.mapX * shot.zoom,
+        y: layout.h / 2 - (point.y + .5) * tile * shot.zoom - layout.mapY * shot.zoom });
+    },
+  });
   const { lights, ambient, known } = useVillageLight(game);
   const tier = zoomTier(zoom);
   const fieldStyle = { '--tile': `${tile * zoom}px`, '--map-x': `${mapX}px`, '--map-y': `${mapY}px`,
@@ -153,7 +180,7 @@ export function MapView({ game, layout, mini, denPlacement, placing, aim, select
   for (let row = minRow; row < maxRow; row++) {
     for (let col = minCol; col < maxCol; col++) {
       const { x, y } = fromView(col, row);
-      if (onVillageGrid(x, y) && !featureAt(x, y) && !isSapling(x, y)) tiles.push(tileIndex(x, y));
+      if (onVillageGrid(x, y) && !(showWorksites && featureAt(x, y)) && !isSapling(x, y)) tiles.push(tileIndex(x, y));
     }
   }
   const saplingRef = gridReference(worldCoordinate(SAPLING.x, SAPLING.y));
@@ -162,8 +189,8 @@ export function MapView({ game, layout, mini, denPlacement, placing, aim, select
 
   const startLasso = (e: React.PointerEvent<HTMLDivElement>) => {
     swallowClick.current = false;
-    if (mini || placing || e.button !== 0 || e.pointerType !== 'mouse' ||
-        (e.target as Element).closest('.vg-party, .vg-standee')) return;
+    if (e.defaultPrevented || dragging || mini || placing || e.button !== 0 || e.pointerType !== 'mouse' ||
+        (e.target as Element).closest('.vg-party, .vg-standee, .vg-map-guide, [data-kin-token]')) return;
     sweep.current = { x: e.clientX, y: e.clientY, pointer: e.pointerId, moved: false };
   };
   const moveLasso = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -202,25 +229,26 @@ export function MapView({ game, layout, mini, denPlacement, placing, aim, select
   return (
     <div className={`vg-map-viewport${mini ? ' is-mini' : ''}${camera.manual && !mini ? ' is-manual' : ''} is-tier-${mini ? 'village' : tier}${BOOK_MODE ? ' is-book' : ''}`} ref={viewport}
       role={mini ? undefined : 'region'} aria-label={mini ? undefined : 'Village map'} tabIndex={mini ? undefined : 0}
-      title={mini ? undefined : 'Right or middle drag to pan · Wheel or pinch to zoom · Home resets the camera'}
-      {...(!mini ? camera.handlers : {})} onContextMenu={mini ? undefined : event => event.preventDefault()}>
-    {!mini && <div className="vg-map-field" style={fieldStyle} aria-hidden="true"><div className="vg-grid" /></div>}
+      title={mini || veiled ? undefined : 'Right or middle drag to pan · Wheel or pinch to zoom · Home resets the camera'}
+      {...(!mini && !veiled ? camera.handlers : {})} onContextMenu={mini ? undefined : event => event.preventDefault()}>
+    {!mini && <div className="vg-map-field" style={fieldStyle} aria-hidden="true">{(placing || denPlacement || veiledPlacement || dragging?.kind === 'dev-kin') && <div className="vg-grid" />}</div>}
     <div className={`vg-map${mini ? ' is-mini' : ''}${placing ? ' is-placing' : ''}${transposed ? ' is-transposed' : ''}${!mini && cell < 40 ? ' is-tight' : ''}`} style={style}
-      onPointerDown={startLasso} onPointerMove={moveLasso} onPointerLeave={() => setHoverReference(null)} onPointerUp={finishLasso} onPointerCancel={finishLasso}
+      onPointerDown={veiled ? undefined : startLasso} onPointerMove={moveLasso} onPointerLeave={() => setHoverReference(null)} onPointerUp={finishLasso} onPointerCancel={finishLasso}
       onClickCapture={e => { if (swallowClick.current && e.detail) { swallowClick.current = false; e.stopPropagation(); e.preventDefault(); } }}>
-      <Ground tile={tile} transposed={transposed} fogLifted={game.rankReached >= 2} />
+      <Ground showWorksites={showWorksites} tile={tile} transposed={transposed} fogLifted={game.rankReached >= 2} />
       <WorldLayers game={game} tile={tile} transposed={transposed} mini={mini} lights={lights} ambient={ambient} known={known} />
       {BOOK_MODE && <BookSpread tile={tile} transposed={transposed} />}
-      {!mini && hoverReference && <output className="vg-grid-reference" aria-live="off">{hoverReference}</output>}
-      <button type="button" className="vg-sapling" style={pos(tileIndex(SAPLING.x, SAPLING.y))}
+      {veiled ? <span className="vg-sapling is-veiled" style={pos(tileIndex(SAPLING.x, SAPLING.y))} aria-hidden="true">
+        <span className="vg-sapling-motes"><i /><i /><i /><i /></span>
+      </span> : <button type="button" className="vg-sapling" style={pos(tileIndex(SAPLING.x, SAPLING.y))}
         disabled={mini} aria-label={saplingTitle} title={saplingTitle} data-grid-ref={saplingRef}
         data-drop={mini ? undefined : 'sapling'} onClick={event => onTile(tileIndex(SAPLING.x, SAPLING.y), event)}>
         <img src="/assets/runtime/village/ground/curious-sapling-overhead-seedling-v2.png" alt="" draggable={false} />
         {!mini && <span className="vg-sapling-motes" aria-hidden="true"><i /><i /><i /><i /></span>}
         {!mini && <span className="vg-chip-label vg-sapling-label">Curious Sapling</span>}
-      </button>
+      </button>}
 
-      {SURFACE_ORDER.map((id, i) => {
+      {showWorksites && SURFACE_ORDER.map((id, i) => {
         const f = FEATURES[id];
         const ref = gridReference(worldCoordinate(f.node.x, f.node.y));
         const r = rectToView(f.rect, transposed);
@@ -229,7 +257,7 @@ export function MapView({ game, layout, mini, denPlacement, placing, aim, select
         const running = id === 'forest' ? !!game.aspen?.trees.some(tree => tree?.phase === 'standing') : game.active?.surface === id;
         const level = masteryLevel(game.mastery[id]);
         return (
-          <button key={id} type="button" className={`vg-feature is-${id}${locked ? ' is-locked' : ''}${active === id ? ' is-active' : ''}${running ? ' is-running' : ''}${dragging?.kind === 'party' && over?.drop === 'feature' && over.index === i ? ' is-party-drop' : ''}`}
+          <button key={id} type="button" className={`vg-feature is-${id}${!mini && gatheringAvailable(game, id) ? ' is-available' : ''}${locked ? ' is-locked' : ''}${active === id ? ' is-active' : ''}${running ? ' is-running' : ''}${dragging?.kind === 'party' && over?.drop === 'feature' && over.index === i ? ' is-party-drop' : ''}`}
             style={{ left: r.x * tile, top: r.y * tile, width: r.w * tile, height: r.h * tile }}
             disabled={locked || mini} tabIndex={mini ? -1 : undefined} onClick={() => onFeature(id)}
             data-drop={!locked && !mini ? 'feature' : undefined} data-index={i} data-grid-ref={ref}
@@ -259,7 +287,7 @@ export function MapView({ game, layout, mini, denPlacement, placing, aim, select
         const members = occupants.filter(kin => !travel?.members.includes(kin));
         if (!members.length) return null;
         const t = tileAt(index);
-        const biome = featureAt(t.x, t.y);
+        const biome = showWorksites ? featureAt(t.x, t.y) : null;
         const label = members.map(kin => KIN_TOKENS[kin].name).join(', ');
         const atSimpleDen = game.den?.tile === index && game.den.level === 1 && !game.den.dig;
         return <div key={index} className={`vg-party-cell${biome || atSimpleDen ? ' is-deployed' : ''}`} style={pos(index)}>
@@ -313,6 +341,9 @@ export function MapView({ game, layout, mini, denPlacement, placing, aim, select
         </div>;
       })}
 
+      {guide && <span className="vg-map-guide" style={pos(guide.tile)} role="img" aria-label={guide.name}>
+        <img src={guide.portrait} alt="" draggable={false} />
+      </span>}
       {tiles.map(i => {
         const { x, y } = tileAt(i);
         const ref = gridReference(worldCoordinate(x, y));
@@ -332,8 +363,8 @@ export function MapView({ game, layout, mini, denPlacement, placing, aim, select
           + `${placing && !b && !gate ? ' is-open' : ''}${den ? ' has-den' : ''}${denEligible && !denDragging ? ' is-den-eligible' : ''}`
           + `${denTarget || devTarget ? ` is-grid-target${(devTarget ? canPlaceDevKin(game, i) : denEligible) ? '' : ' is-blocked'}` : ''}`;
         return (
-          <button key={i} type="button" className={cls} style={pos(i)} data-drop="tile" data-index={i} data-grid-ref={ref}
-            tabIndex={mini ? -1 : undefined} disabled={mini}
+          <button key={i} type="button" className={cls} style={pos(i)} data-drop="tile" data-index={i} data-grid-ref={ref} data-placement-valid={placementTiles?.has(i)}
+            tabIndex={mini || (veiled && (!veiledPlacement || placementTiles?.has(i) === false)) ? -1 : undefined} disabled={mini}
             onClick={e => onTile(i, e)} onPointerEnter={e => e.pointerType === 'mouse' && onHover(i)} onPointerLeave={e => e.pointerType === 'mouse' && onHover(null)}
             title={`${ref} · ${den ? (den.dig ? 'Drag Hero here to excavate' : `Inspect ${denName}`) : b ? `Inspect ${BUILDINGS[b].name}` : gate ? 'The gate · Welcome visiting kin' : 'Open land'}`}
             aria-label={`${ref} · ${den ? denName : b ? BUILDINGS[b].name : gate ? 'The gate' : 'Open land'}`}>
@@ -367,7 +398,7 @@ export function MapView({ game, layout, mini, denPlacement, placing, aim, select
       })()}
 
       {combos.map(({ combo, at: [a, b] }) => link(a, b, combo.id, 'combo', combo.name))}
-      {sites.map(({ bonus, at }) => {
+      {showWorksites && sites.map(({ bonus, at }) => {
         const f = FEATURES[bonus.feature].rect;
         const into = neighboursOf(at).find(n => { const t = tileAt(n); return t.x >= f.x && t.x < f.x + f.w && t.y >= f.y && t.y < f.y + f.h; });
         return into === undefined ? null : link(at, into, bonus.id, 'site', bonus.name);
@@ -389,10 +420,11 @@ export function MapView({ game, layout, mini, denPlacement, placing, aim, select
       })()}
 
       {!mini && tier === 'world' && <RegionLabels tile={tile} transposed={transposed} known={known} night={ambient.night} />}
-      {!mini && tier === 'site' && <SiteDetail game={game} tile={tile} transposed={transposed} />}
+      {showWorksites && !mini && tier === 'site' && <SiteDetail game={game} tile={tile} transposed={transposed} />}
       {mini && <button type="button" className="vg-mini-back" title="Back to the map" onClick={onMini} aria-label="Back to the map" />}
       {lasso && <span className="vg-kin-lasso" style={lasso} aria-hidden="true" />}
     </div>
+    {!veiled && !mini && hoverReference && <output className="vg-grid-reference" aria-live="off">{hoverReference}</output>}
     </div>
   );
 }

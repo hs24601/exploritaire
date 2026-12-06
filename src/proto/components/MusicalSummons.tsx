@@ -1,3 +1,4 @@
+import { HAND_CARD_SCALE } from '../../components/handFan';
 import {useEffect,useRef,useState,type CSSProperties,type PointerEvent as ReactPointerEvent,type RefObject} from 'react';
 import {createPortal} from 'react-dom';
 import {gameTime} from '../../gameTime';
@@ -13,12 +14,12 @@ import './MusicalSummons.css';
 /** Available Keru are inspected first; only an ability dropped on support summons. */
 export function MusicalSummons({battle,visible,fieldRef,onSummon,onDragging}:{battle:BattleState;visible:boolean;fieldRef:RefObject<HTMLElement|null>;onSummon:()=>boolean;onDragging:(dragging:boolean)=>void}){
  const jumbo=useCardJumbo(),latest=useRef({onSummon,onDragging,dismiss:jumbo?.dismiss});latest.current={onSummon,onDragging,dismiss:jumbo?.dismiss};
- const [rect,setRect]=useState({left:12,top:400,width:65}),[drag,setDrag]=useState<{x:number;y:number;width:number}|null>(null);
+ const [rect,setRect]=useState({left:12,top:400,width:65*HAND_CARD_SCALE}),[drag,setDrag]=useState<{x:number;y:number;width:number}|null>(null);
  const press=useRef<{pointer:number;x:number;y:number;width:number;active:boolean}|null>(null);
  const available=!battle.party.some(a=>a.id==='mochi'||a.fastSwipes);
  useEffect(()=>{
   const field=fieldRef.current;if(!field)return;
-  const measure=()=>{const el=field.querySelector<HTMLElement>('[data-battle-actor=hero]');if(!el)return;const r=el.getBoundingClientRect(),width=Math.min(r.width*.55,Math.max(48,(innerWidth-r.width-48)/2));setRect({left:Math.max(8,r.left-width-20),top:r.top+(r.height-width*88/63)/2,width});};
+  const measure=()=>{const el=field.querySelector<HTMLElement>('[data-battle-actor=hero]');if(!el)return;const r=el.getBoundingClientRect(),width=Math.min(r.width*.55*HAND_CARD_SCALE,Math.max(48,(innerWidth-r.width-48)/2));setRect({left:Math.max(8,r.left-width-20),top:r.top+(r.height-width*88/63)/2,width});};
   measure();const observer=new ResizeObserver(measure);observer.observe(field);field.querySelectorAll('[data-battle-actor]').forEach(el=>observer.observe(el));window.addEventListener('resize',measure);return()=>{observer.disconnect();window.removeEventListener('resize',measure);};
  },[fieldRef,battle.party.length]);
  useEffect(()=>{

@@ -14,7 +14,7 @@
 // or click acts on a tile exactly as the top-down map does. Keyboard: arrows
 // move a tile cursor, Enter acts, + and - zoom, Home recentres.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
-import { canPlaceDevKin, denPlacementBlocker, surfaceUnlocked, type GameState } from '../rules/game';
+import { canPlaceDevKin, gatheringAvailable, denPlacementBlocker, surfaceUnlocked, type GameState } from '../rules/game';
 import { FEATURES, GATE, HERO_START, MAP_COLS, MAP_ROWS, SAPLING, featureAt, fogged, gridReference, isGate, isSapling, onVillageGrid, tileAt, tileIndex, worldCoordinate, type MapSurfaceId } from '../rules/map';
 import { SURFACE_ORDER, SURFACES, type SurfaceId } from '../rules/surfaces';
 import { BUILDINGS, KIN, type BuildingId, type KinId } from '../rules/village';
@@ -23,6 +23,7 @@ import { localLight, terrainAmbient, type Ambient, type VillageLight } from '../
 import { tileHeight, valueNoise, WATER_BELOW, MOUNTAIN_FROM } from '../rules/terrain';
 import { masteryLevel } from '../rules/mastery';
 import { useDrag, setDropResolver } from './drag';
+import { useCameraTelemetry } from './cameraTelemetry';
 import { useKinJumbo } from './useKinJumbo';
 import { BUILDING_ART } from './buildingArt';
 import { useVillageLight, REVEAL_ALL, bakeTerrain, paintLight, paintShade } from './WorldLayers';
@@ -38,6 +39,11 @@ import './iso.css';
 
 interface Props {
   game: GameState;
+  showWorksites?: boolean;
+  veiled?: boolean;
+  veiledPlacement?: boolean;
+  placementTiles?: ReadonlySet<number>;
+  guide?: import('./MapView').MapGuide;
   travel: TravelFrame;
   placing: BuildingId | null;
   aim: Aim | null;
@@ -172,7 +178,7 @@ interface HitBox { l: number; t: number; r: number; b: number; hit: Hit }
 
 interface Standee { kin: TokenKin | KinId; gx: number; gy: number; selected: boolean; wanderer: boolean; tile: number; members: number; heading: Heading; walkingMs?: number }
 
-export function IsoMapView({ game, travel, placing, aim, selected, denPlacement, onTile, onHover, onFeature, partyTile, selectedKin,
+export function IsoMapView({ game, showWorksites = true, veiled = false, veiledPlacement = false, placementTiles, guide, travel, placing, aim, selected, denPlacement, onTile, onHover, onFeature, partyTile, selectedKin,
   onParty, onKin, onWanderer, baseTile }: Props) {
   const inspectKin = useKinJumbo();
   const wrap = useRef<HTMLDivElement>(null);
@@ -239,6 +245,21 @@ export function IsoMapView({ game, travel, placing, aim, selected, denPlacement,
     return { x: (p.x - origin.x) * cam.zoom + size.w / 2, y: (p.y - origin.y) * cam.zoom + size.h / 2 };
   };
   const toAuthoring = (px: number, py: number) => ({ x: (px - size.w / 2) / cam.zoom + origin.x, y: (py - size.h / 2) / cam.zoom + origin.y });
+  useCameraTelemetry(wrap, 'village-map', () => ({
+    view: 'isometric', manual: manual.current,
+    center: { x: camRef.current.x, y: camRef.current.y }, zoom: camRef.current.zoom,
+    worldFocus: { x: camRef.current.x - SAPLING.x - .5, y: SAPLING.y + .5 - camRef.current.y },
+    headingDegrees: 45, pitchDegrees: 35.26439,
+    viewport: { width: size.w, height: size.h }, baseTilePixels: baseTile,
+  }), {
+    readFrame: () => ({ worldFocus: { x: camRef.current.x - SAPLING.x - .5, y: SAPLING.y + .5 - camRef.current.y },
+      zoom: camRef.current.zoom * TILE_W / baseTile }),
+    applyFrame: shot => {
+      manual.current = true;
+      setCam({ x: SAPLING.x + .5 + shot.worldFocus.x, y: SAPLING.y + .5 - shot.worldFocus.y,
+        zoom: Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, shot.zoom * baseTile / TILE_W)) });
+    },
+  });
 
   /** Topmost terrain tile under a canvas point. */
   const tileUnder = (px: number, py: number): number | null => {
@@ -267,6 +288,7 @@ export function IsoMapView({ game, travel, placing, aim, selected, denPlacement,
     const el = canvas.current;
     if (!el) return;
     return setDropResolver(el, (clientX, clientY) => {
+      if (dragging?.kind === 'stellar-cir') return { drop: 'stellar-cir', index: -1 };
       const box = el.getBoundingClientRect();
       const hit = hitAt(clientX - box.left, clientY - box.top);
       if (!hit) return null;
@@ -275,7 +297,7 @@ export function IsoMapView({ game, travel, placing, aim, selected, denPlacement,
       if (t === null) return null;
       const { x, y } = tileAt(t);
       if (isSapling(x, y)) return { drop: 'sapling', index: -1 };
-      const f = featureAt(x, y);
+      const f = showWorksites ? featureAt(x, y) : null;
       return f ? { drop: 'feature', index: SURFACE_ORDER.indexOf(f) } : { drop: 'tile', index: t };
     });
   });
@@ -372,7 +394,7 @@ export function IsoMapView({ game, travel, placing, aim, selected, denPlacement,
     const targetTile = over?.drop === 'tile' ? over.index : null;
     const mark = (x: number, y: number, zz: number) => {
       const i = tileIndex(x, y);
-      const open = !v.plots[i] && !isGate(x, y) && !featureAt(x, y) && !isSapling(x, y) && !fogged(x, y, game.rankReached);
+      const open = !v.plots[i] && !isGate(x, y) && !(showWorksites && featureAt(x, y)) && !isSapling(x, y) && !fogged(x, y, game.rankReached);
       let stroke: string | null = null, fill: string | null = null, width = 2;
       if (placing && open && x >= -2 && x < 11 && y >= -2 && y < 9) { stroke = 'rgba(255,248,223,.34)'; width = 1; }
       if (denPlacement && !denDragging && !denPlacementBlocker(game, i, !!game.den)) { stroke = 'rgba(240,191,90,.7)'; fill = 'rgba(240,191,90,.12)'; }
@@ -392,7 +414,7 @@ export function IsoMapView({ game, travel, placing, aim, selected, denPlacement,
     };
 
     // 1. Ground plane.
-    const gridLines = z * TILE_W > 46;
+    const gridLines = z * TILE_W > 46 && !!(placing || denPlacement || dragging?.kind === 'dev-kin');
     for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
       if (tierOf(x, y) > 0) continue;
       const d = diamond(x, y, 0);
@@ -562,7 +584,7 @@ export function IsoMapView({ game, travel, placing, aim, selected, denPlacement,
     };
 
     // Sapling.
-    put(SAPLING.x, SAPLING.y, () => {
+    if (!veiled) put(SAPLING.x, SAPLING.y, () => {
       const zb = topZ(SAPLING.x, SAPLING.y), lt = tileLight(SAPLING.x, SAPLING.y), gx = SAPLING.x + 0.5, gy = SAPLING.y + 0.5;
       const drawn = drawSprite('sapling', gx, gy, zb) ||
         paintedProp('/assets/runtime/village/ground/curious-sapling-seedling-v1.png', gx, gy, zb, .15);
@@ -581,7 +603,7 @@ export function IsoMapView({ game, travel, placing, aim, selected, denPlacement,
     });
 
     // Land features.
-    for (const id of SURFACE_ORDER) {
+    for (const id of (showWorksites ? SURFACE_ORDER : [])) {
       const f = FEATURES[id], fp = featureFootprint(id);
       const fx = f.rect.x + fp.w - 1, fy = f.rect.y + fp.d - 1;
       put(fx, fy, () => {
@@ -808,6 +830,34 @@ export function IsoMapView({ game, travel, placing, aim, selected, denPlacement,
       ctx.globalAlpha = 1;
       ctx.globalCompositeOperation = 'source-over';
     }
+    if (veiled) {
+      ctx.fillStyle = 'rgba(1,2,6,.94)';
+      ctx.fillRect(0, 0, size.w, size.h);
+      if (veiledPlacement) {
+        for (let y = 0; y < MAP_ROWS; y++) for (let x = 0; x < MAP_COLS; x++) {
+          if (placementTiles ? !placementTiles.has(tileIndex(x, y)) : isSapling(x, y) || isGate(x, y) || v.plots[tileIndex(x, y)]) continue;
+          ctx.beginPath();
+          diamond(x, y, topZ(x, y)).forEach((p, i) => i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y));
+          ctx.closePath();
+          ctx.strokeStyle = cursor === tileIndex(x, y) ? '#d5bcf0' : '#a689c64d';
+          ctx.stroke();
+        }
+      }
+      const light = toScreen(SAPLING.x + .5, SAPLING.y + .5, topZ(SAPLING.x, SAPLING.y) + .25);
+      const halo = ctx.createRadialGradient(light.x, light.y, 0, light.x, light.y, 34);
+      halo.addColorStop(0, 'rgba(219,226,139,.34)');
+      halo.addColorStop(1, 'rgba(219,226,139,0)');
+      ctx.fillStyle = halo;
+      ctx.fillRect(light.x - 34, light.y - 34, 68, 68);
+      ctx.fillStyle = '#f3efbd';
+      const time = reducedMotion ? 0 : performance.now() / 1200;
+      for (let i = 0; i < 4; i++) {
+        const theta = time + i * Math.PI / 2;
+        ctx.beginPath();
+        ctx.arc(light.x + Math.cos(theta) * (6 + i * 2), light.y + Math.sin(theta) * (3 + i), 1.3, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
     hits.current = boxes;
   });
 
@@ -847,7 +897,7 @@ export function IsoMapView({ game, travel, placing, aim, selected, denPlacement,
   }));
   useEffect(() => {
     const el = canvas.current;
-    if (!el) return;
+    if (!el || veiled) return;
     const wheel = (e: WheelEvent) => {
       e.preventDefault();
       const box = el.getBoundingClientRect();
@@ -862,7 +912,7 @@ export function IsoMapView({ game, travel, placing, aim, selected, denPlacement,
     return { x: e.clientX - box.left, y: e.clientY - box.top };
   };
   const onPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    if (dragging) return;
+    if (dragging || veiled) return;
     const g: Gesture = gesture.current ?? { pointers: new Map(), start: { x: e.clientX, y: e.clientY }, moved: false };
     g.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (g.pointers.size === 2) {
@@ -918,7 +968,7 @@ export function IsoMapView({ game, travel, placing, aim, selected, denPlacement,
       return;
     }
     const { x, y } = tileAt(hit.tile);
-    const f = featureAt(x, y);
+    const f = showWorksites ? featureAt(x, y) : null;
     if (f) { onFeature(f); return; }
     onTile(hit.tile, e);
   };
@@ -929,19 +979,23 @@ export function IsoMapView({ game, travel, placing, aim, selected, denPlacement,
     if (hit) act(hit, e, e.currentTarget);
   };
 
-  const cursorTile = cursor ?? tileIndex(HERO_START.x, HERO_START.y);
+  const cursorTile = cursor ?? guide?.tile ?? placementTiles?.values().next().value ?? tileIndex(HERO_START.x, HERO_START.y);
   const onKeyDown = (e: React.KeyboardEvent<HTMLCanvasElement>) => {
+    if (veiled && !veiledPlacement) return;
     const { x, y } = tileAt(cursorTile);
     const moves: Record<string, [number, number]> = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] };
     if (moves[e.key]) {
       e.preventDefault();
       const nx = x + moves[e.key][0], ny = y + moves[e.key][1];
       if (!onVillageGrid(nx, ny)) return;
+      if (veiled && (nx < 0 || ny < 0 || nx >= MAP_COLS || ny >= MAP_ROWS)) return;
       setCursor(tileIndex(nx, ny));
+      if (veiled) return;
       manual.current = true;
       setCam(c => clampCam({ ...c, x: c.x + (nx + 0.5 - c.x) * 0.25, y: c.y + (ny + 0.5 - c.y) * 0.25 }));
     } else if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
+      if (veiled) { onTile(cursorTile, e as unknown as React.MouseEvent); return; }
       const party = game.parties.find(p => p.tile === cursorTile);
       if (cursor === null) {
         setCursor(cursorTile);
@@ -950,7 +1004,8 @@ export function IsoMapView({ game, travel, placing, aim, selected, denPlacement,
       const synthetic = { nativeEvent: { pointerType: '' } } as unknown as React.MouseEvent;
       if (party && (partyTile === null || partyTile === cursorTile)) act({ kind: 'kin', tile: cursorTile, kin: party.members[0], members: party.members.length }, synthetic, e.currentTarget);
       else act({ kind: 'tile', tile: cursorTile }, synthetic, e.currentTarget);
-    } else if (e.key === '+' || e.key === '=') { e.preventDefault(); zoomAt(size.w / 2, size.h / 2, 1.2); }
+    } else if (veiled) return;
+    else if (e.key === '+' || e.key === '=') { e.preventDefault(); zoomAt(size.w / 2, size.h / 2, 1.2); }
     else if (e.key === '-') { e.preventDefault(); zoomAt(size.w / 2, size.h / 2, 1 / 1.2); }
     else if (e.key === 'Home') { e.preventDefault(); manual.current = false; setCam(homeCamera(size.w, size.h, hudSpace)); }
   };
@@ -962,7 +1017,7 @@ export function IsoMapView({ game, travel, placing, aim, selected, denPlacement,
     const { x, y } = tileAt(i);
     const ref = gridReference(worldCoordinate(x, y));
     if (isSapling(x, y)) return `${ref} · Curious Sapling`;
-    const f = featureAt(x, y);
+    const f = showWorksites ? featureAt(x, y) : null;
     if (f) return `${ref} · ${SURFACES[f].name}`;
     if (game.den?.tile === i) return `${ref} · ${game.den.dig ? 'Den worksite' : game.den.level === 2 ? 'Improved Den' : 'Simple Den'}`;
     const b = v.plots[i];
@@ -980,8 +1035,8 @@ export function IsoMapView({ game, travel, placing, aim, selected, denPlacement,
   const labels: { key: string; x: number; y: number; name: string; meta?: string; locked?: boolean }[] = [];
   if (labelsOn) {
     const s = toScreen(SAPLING.x + 0.5, SAPLING.y + 0.5, topZ(SAPLING.x, SAPLING.y) + 0.85);
-    labels.push({ key: 'sapling', x: s.x, y: s.y, name: 'Curious Sapling' });
-    for (const id of SURFACE_ORDER) {
+    if (!veiled) labels.push({ key: 'sapling', x: s.x, y: s.y, name: 'Curious Sapling' });
+    for (const id of (showWorksites ? SURFACE_ORDER : [])) {
       const f = FEATURES[id];
       const p = toScreen(f.rect.x + f.rect.w / 2, f.rect.y + f.rect.h / 2, topZ(f.node.x, f.node.y) + 1.15);
       const locked = !surfaceUnlocked(game, id);
@@ -990,22 +1045,34 @@ export function IsoMapView({ game, travel, placing, aim, selected, denPlacement,
     }
   }
   const status = describe(cursor ?? hover);
+  const guidePoint = guide && (() => {
+    const { x, y } = tileAt(guide.tile);
+    return toScreen(x + .5, y + .5, topZ(x, y));
+  })();
 
   return (
     <div className="vg-iso" ref={wrap} role="region" aria-label="Village map, isometric view">
       <canvas ref={canvas} className="vg-iso-canvas" tabIndex={0} style={{ width: size.w, height: size.h } as CSSProperties}
-        aria-label="Village map. Arrow keys move the tile cursor, Enter acts on it, plus and minus zoom, Home recentres."
-        title={hover !== null ? describe(hover) : 'Drag to pan · Wheel or pinch to zoom · Tap a tile to act'}
+        aria-label={veiled ? 'Lost Glen grid. Select Cir to choose a tile.' : 'Village map. Arrow keys move the tile cursor, Enter acts on it, plus and minus zoom, Home recentres.'}
+        title={veiled ? undefined : hover !== null ? describe(hover) : 'Drag to pan · Wheel or pinch to zoom · Tap a tile to act'}
         onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={endPointer} onPointerCancel={endPointer}
         onPointerLeave={e => { if (e.pointerType === 'mouse') { setHover(null); onHover(null); } }}
         onClick={onClick} onKeyDown={onKeyDown} onContextMenu={e => e.preventDefault()} onBlur={() => setCursor(null)} />
+      {guide?.target !== undefined && (() => {
+        const { x, y } = tileAt(guide.target);
+        const point = toScreen(x + .5, y + .5, topZ(x, y));
+        return <span className="vg-guide-target" data-index={guide.target} aria-hidden="true" style={{ position: 'absolute', left: point.x, top: point.y, width: 1, height: 1, pointerEvents: 'none' }} />;
+      })()}
+      {guide && guidePoint && <span className="vg-map-guide is-iso" role="img" aria-label={guide.name}
+        style={{ left: guidePoint.x, top: guidePoint.y, width: Math.max(26, cam.zoom * TILE_W * .6) }}>
+        <img src={guide.portrait} alt="" draggable={false} />
+      </span>}
       {labels.filter(l => l.x > 0 && l.x < size.w && l.y > 0 && l.y < size.h).map(l => (
-        <span key={l.key} className={`vg-iso-label is-${l.key}${l.locked ? ' is-locked' : ''}`} style={{ left: l.x, top: l.y }} aria-hidden="true">
+        <span key={l.key} className={`vg-iso-label is-${l.key}${game.view === 'village' && SURFACE_ORDER.some(id => id === l.key) && gatheringAvailable(game, l.key as SurfaceId) ? ' is-available' : ''}${l.locked ? ' is-locked' : ''}`} style={{ left: l.x, top: l.y }} aria-hidden="true">
           <span className="vg-chip-name">{l.name}</span>{l.meta && <span className="vg-chip-meta">{l.meta}</span>}
         </span>
       ))}
-      {status && <output className="vg-iso-status" aria-live="polite">{status}</output>}
+      {!veiled && status && <output className="vg-grid-reference" aria-live="polite">{status}</output>}
     </div>
   );
 }
-

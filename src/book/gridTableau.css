@@ -189,3 +189,9 @@ main {
 .team-tapped .front::after { inset: 45% 0 auto; background: var(--paper); }
 
 .team-foundation-kin { position: absolute; inset: auto 5px 5px; padding: 3px; border-radius: 4px; background: var(--felt-deep); color: var(--text); font: 700 12px var(--font-body); text-align: center; pointer-events: none; }
+
+.team-hand-card { width: calc(var(--w) * 1.25); height: auto; aspect-ratio: 63 / 88; }
+@media (hover: hover) and (pointer: fine) {
+  .team-hand-card:hover { z-index: 290 !important; }
+  .team-hand-card:hover .inner { scale: 1.08; transform-origin: center bottom; }
+}

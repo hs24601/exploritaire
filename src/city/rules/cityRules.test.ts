@@ -62,6 +62,22 @@ describe('city rules', () => {
 });
 
 describe('gathering golf', () => {
+  it('offers four stock-free four-card routes across seeded deals', () => {
+    const routes = (game: ReturnType<typeof dealGolf>, remaining: number): number => {
+      if (!remaining) return 1;
+      let count = 0;
+      for (let column = 0; column < game.columns.length && count < 4; column++) {
+        const next = playColumn(game, column);
+        if (next) count += routes(next, remaining - 1);
+      }
+      return count;
+    };
+    for (let seed = 0; seed < 64; seed++) {
+      expect(routes(drawStock(dealGolf(seed))!, 4)).toBeGreaterThanOrEqual(4);
+      expect(routes(dealGolf(seed, 1 + seed % 13), 4)).toBeGreaterThanOrEqual(4);
+    }
+  });
+
   it('plays exposed ±1 cards and draws foundations from stock', () => {
     let g = drawStock(dealGolf(7))!;
     expect(g.foundation).toBeTruthy();

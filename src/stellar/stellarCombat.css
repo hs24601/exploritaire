@@ -109,6 +109,10 @@
   -webkit-mask: radial-gradient(circle, #000 0 20%, transparent 62%); mask: radial-gradient(circle, #000 0 20%, transparent 62%);
 }
 .stellar .card.dragging .front { box-shadow: inset 0 0 0 6px var(--rim-soft), 0 0 26px rgba(150,190,255,.4), 0 18px 28px rgba(0,0,0,.5); }
+.stellar .card:is([data-backed], .dragging, .fly) {
+  --glass-a: #1e2c5c;
+  --glass-b: #080d22;
+}
 .stellar .back {
   transform: rotateY(180deg); border: 1px solid var(--rim-soft);
   background:

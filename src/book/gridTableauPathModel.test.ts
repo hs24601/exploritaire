@@ -1,5 +1,7 @@
 import {afterEach,beforeEach,describe,it,expect,vi} from 'vitest';
 import {mountGridTableau} from './gridTableau.js';
+import {hasReceiptSequences} from '../components/receiptDeal';
+import type {GridSlot} from './gridTableau.js';
 // The model still has a table DOM adapter; this inert surface keeps these rule
 // tests deterministic without launching a browser or emulating canvas/rendering.
 class Surface{
@@ -14,7 +16,61 @@ class Surface{
 }
 beforeEach(()=>{vi.stubGlobal('document',{createElement:()=>new Surface()});vi.stubGlobal('ResizeObserver',class{observe(){}disconnect(){}});});
 afterEach(()=>vi.unstubAllGlobals());
-function model(onCard?:(card:{id:string;rank:number;suit:number},kind:'start'|'play'|'stock')=>boolean,pathField=true,stockReselect=false){const stage=new Surface(),board=new Surface();stage.appendChild(board);return mountGridTableau({stage:stage as unknown as HTMLElement,board:board as unknown as HTMLElement,seed:1234,pathField,denseBackfill:!pathField,stockReselect,onCard});}
+function model(onCard?:(card:{id:string;rank:number;suit:number},kind:'start'|'play'|'stock')=>boolean,pathField=true,stockReselect=false,ensureReceiptQuality=false,seed=1234,preferReceiptStock=false){const stage=new Surface(),board=new Surface();stage.appendChild(board);return mountGridTableau({stage:stage as unknown as HTMLElement,board:board as unknown as HTMLElement,seed,pathField,ensureReceiptQuality,denseBackfill:!pathField,stockReselect,preferReceiptStock,unlimitedStock:preferReceiptStock,onCard});}
+
+it.each([
+ { ranks: [5, 6, 5, 6], inStock: true },
+ { ranks: [5, 6, 5, 6], inStock: false },
+ { ranks: [5, 6, 7, 8], inStock: false },
+ { ranks: [], inStock: false },
+])('handles stock selection with tops $ranks and a matching stock card $inStock', ({ ranks, inStock }) => {
+ const grid = model(undefined, false, false, false, 1234, true);
+ expect(grid.activate(grid.state.field[18]!)).toBe(true);
+ for (const card of Object.values(grid.cards)) card.rank = 13;
+ const tops = Object.values(grid.state.slots).map(slot => slot.top!);
+ ranks.forEach((rank, index) => { grid.cards[tops[index]].rank = rank; });
+ const stock = grid.state.stock[grid.state.stock.length - 1];
+ const available = grid.state.stock[grid.state.stock.length - 2];
+ if (inStock) grid.cards[available].rank = 4;
+ expect(grid.activate(stock)).toBe(true);
+ const foundation = grid.state.found[grid.state.found.length - 1];
+ if (ranks.length) {
+  expect(foundation).not.toBe(stock);
+  expect(grid.bestPath().length).toBeGreaterThanOrEqual(4);
+ } else expect(foundation).toBe(stock);
+ if (inStock) expect(foundation).toBe(available);
+ expect(grid.state.streak).toBe(0);
+ grid.dispose();
+});
+
+it.each([1, 42, 99, 1234, 4567, 9191])('seed %i only exposes opening foundations with four stock-free four-receipt routes', seed => {
+ const grid = model(undefined, false, false, true, seed);
+ const starts = grid.state.field.filter((id): id is string => !!id && grid.preview(id));
+ expect(starts.length).toBeGreaterThan(0);
+ grid.dispose();
+ for (const start of starts) {
+  const deal = model(undefined, false, false, true, seed);
+  expect(deal.activate(start)).toBe(true);
+  const rank = deal.cards[start].rank;
+  const qualify = hasReceiptSequences({ rank, slots: deal.state.slots }, function* (state) {
+   for (const [name, slot] of Object.entries(state.slots)) {
+    if (!slot.top || slot.top === 'unknown-refill') continue;
+    const nextRank = deal.cards[slot.top].rank;
+    if (![1, 12].includes(Math.abs(nextRank - state.rank))) continue;
+    const next: GridSlot = { ...slot, v: [...slot.v], s: [...slot.s] };
+    const side = next.v.length && next.s.length ? next.turn : next.v.length ? 'v' : next.s.length ? 's' : null;
+    next.top = side ? next[side].shift() ?? null : null;
+    if (side) {
+     next.turn = side === 'v' ? 's' : 'v';
+     if (!next[side].length) next[side].push('unknown-refill');
+    }
+    yield { rank: nextRank, slots: { ...state.slots, [name]: next } };
+   }
+  });
+  expect(qualify).toBe(true);
+  deal.dispose();
+ }
+});
 describe('world path field model',()=>{
  it('plays beyond the first neighborhood and replaces every vacated tile',()=>{
   let receipts=0;const grid=model((_card,kind)=>{if(kind==='play')receipts++;return true;});const start=grid.state.field[18]!;expect(grid.activate(start)).toBe(true);

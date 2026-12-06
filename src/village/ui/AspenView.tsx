@@ -14,7 +14,7 @@ import { PuzzleAtmosphere, type PuzzleClock } from './PuzzleAtmosphere';
 const rankLabel = (rank: Rank) => ({ 1: 'A', 11: 'J', 12: 'Q', 13: 'K' }[rank as 1 | 11 | 12 | 13] ?? rank);
 
 // Temporary scene stand-in until the authored aspen chopping frames are available.
-function AspenTree({ hp, maxHp, index, selected, disabled, pickup, onSelect }: {
+export function AspenTree({ hp, maxHp, index, selected, disabled, pickup, onSelect }: {
   hp: number; maxHp: number; index: number; selected: boolean; disabled: boolean; pickup: boolean;
   onSelect: (event: MouseEvent<HTMLButtonElement>) => void;
 }) {
@@ -150,7 +150,9 @@ export function AspenView({ clock, grove, stamina, staminaCaps, cards, dispatch 
         '--pickup-y': `${inventory.top + inventory.height / 2 - y}px` } as CSSProperties;
       setPickups(flights => [...flights.filter(flight => flight.index !== index), { index, style }]);
     }
+    camera.reset();
     dispatch({ type: 'aspen-collect', tree: index });
+    scene.current?.focus({ preventScroll: true });
   };
   useEffect(() => {
     const viewport = scene.current;
@@ -192,7 +194,7 @@ export function AspenView({ clock, grove, stamina, staminaCaps, cards, dispatch 
     <PuzzleAtmosphere clock={clock} aspen terrainStyle={groundStyle} shiftX={manual?.x} shiftY={manual?.y} />
     <header className="vg-scene-title">
       <h1>Aspen <em>Grove</em></h1>
-      {!run && <span>{grove.members.length ? 'Choose an aspen' : 'Bring kin to work here'}</span>}
+      {!run && <span>{grove.members.length ? 'Choose a highlighted aspen' : 'Bring kin to work here'}</span>}
     </header>
     <div className="vg-aspen-scene" ref={scene} tabIndex={0} role="region" aria-label="Aspens"
       title="Drag to pan · Scroll or pinch to zoom · Arrow keys and +/− · Home resets the camera"
@@ -207,7 +209,7 @@ export function AspenView({ clock, grove, stamina, staminaCaps, cards, dispatch 
         const style = { '--tree-x': `${x}%`, '--tree-depth': row,
           '--tree-height': `${height}cqh`, '--tree-width': `${widthLimit}cqw`, '--tree-base': `${base}%`,
           '--tree-light': [0.76, 0.87, 1][row], '--fall-side': x < 50 ? 1 : -1 } as CSSProperties;
-        return <div className={`vg-aspen-site is-${phase}${selected ? ' is-target' : ''}${tree?.spill !== undefined ? ' has-spill' : ''}`} key={index} style={style}>
+        return <div className={`vg-aspen-site is-${phase}${selected ? ' is-target' : ''}${!run && grove.members.length && phase === 'standing' ? ' is-available' : ''}${tree?.spill !== undefined ? ' has-spill' : ''}`} key={index} style={style}>
           {phase !== 'standing' && <span className="vg-aspen-stump" aria-hidden="true" />}
           {phase !== 'felled' && <AspenTree hp={tree?.hp ?? maxHp} maxHp={maxHp} index={index} selected={selected} pickup={phase === 'fallen'}
             disabled={phase !== 'fallen' && (!grove.members.length || phase !== 'standing' || run?.phase === 'falling')}
