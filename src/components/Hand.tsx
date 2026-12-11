@@ -3,16 +3,19 @@ import { motion, AnimatePresence } from 'framer-motion';
 import type { Card as CardType, Element, InteractionMode, OrimDefinition, OrimRarity } from '../engine/types';
 import { CARD_SIZE, ELEMENT_TO_SUIT, HAND_SOURCE_INDEX } from '../engine/constants';
 import { Card } from './Card';
+import { computeFanPositions, DEG_TO_RAD, HAND_CARD_SCALE, HAND_HOVER_SCALE } from './handFan';
 import { useCardScalePreset } from '../contexts/CardScaleContext';
 import { Tooltip } from './Tooltip';
 import { useLongPressStateMachine } from '../hooks/useLongPressStateMachine';
 import { FORCE_NEON_CARD_STYLE } from '../config/ui';
 import { getNeonElementColor } from '../utils/styles';
 import abilitiesJson from '../data/abilities.json';
+import { useImmersiveBattle } from '../contexts/ImmersiveBattleContext';
 
 interface HandProps {
   cards: CardType[];
   cardScale: number;
+  useMinimalOverlay?: boolean;
   onDragStart: (card: CardType, tableauIndex: number, clientX: number, clientY: number, rect: DOMRect) => void;
   onCardClick?: (card: CardType) => void;
   onCardLongPress?: (card: CardType) => void;
@@ -33,16 +36,11 @@ interface HandProps {
   getCardLockReason?: (card: CardType) => string | undefined;
   hideElements?: boolean;
   onAdjustRpgCardRarity?: (cardId: string, delta: 1 | -1) => boolean;
+  disableTilt?: boolean;
 }
 
-const DEG_TO_RAD = Math.PI / 180;
-
 const FAN = {
-  maxArcDegrees: 50,
-  minArcDegrees: 10,
-  arcRadius: 600,
   hoverLiftY: -30,
-  hoverScale: 1.1,
 } as const;
 const INSPECT_HOLD_MS = 1000;
 const DRAG_START_THRESHOLD_PX = 10;
@@ -125,29 +123,10 @@ function resolveEffectiveRarity(card: CardType, defs: OrimDefinition[] | undefin
   return (cardRarity ?? definitionRarity ?? catalogRarity ?? 'common') as OrimRarity;
 }
 
-function computeFanPositions(n: number, minCenterDistance: number, maxCenterDistance: number) {
-  if (n === 0) return [];
-  const totalArc = Math.min(FAN.maxArcDegrees, Math.max(FAN.minArcDegrees, n * 8));
-  const startAngle = -totalArc / 2;
-  const step = n > 1 ? totalArc / (n - 1) : 0;
-  const minStep = Math.max(0, (minCenterDistance / FAN.arcRadius) * (180 / Math.PI));
-  const maxStep = Math.max(minStep, (maxCenterDistance / FAN.arcRadius) * (180 / Math.PI));
-  const cappedStep = n > 1 ? Math.min(Math.max(step, minStep), maxStep) : 0;
-  const cappedTotalArc = n > 1 ? cappedStep * (n - 1) : 0;
-  const cappedStartAngle = -cappedTotalArc / 2;
-
-  return Array.from({ length: n }, (_, i) => {
-    const angleDeg = cappedStartAngle + i * cappedStep;
-    const angleRad = angleDeg * DEG_TO_RAD;
-    const x = Math.sin(angleRad) * FAN.arcRadius;
-    const y = (1 - Math.cos(angleRad)) * FAN.arcRadius;
-    return { x, y, rotation: angleDeg };
-  });
-}
-
 export const Hand = memo(function Hand({
   cards,
   cardScale,
+  useMinimalOverlay = true,
   onDragStart,
   onCardClick,
   onCardLongPress,
@@ -168,7 +147,9 @@ export const Hand = memo(function Hand({
   getCardLockReason,
   hideElements: _hideElements = false,
   onAdjustRpgCardRarity: _onAdjustRpgCardRarity,
+  disableTilt,
 }: HandProps) {
+  const { isImmersive } = useImmersiveBattle();
   const [hoveredId, setHoveredId] = useState<string | null>(null);
   const [tappedCards, setTappedCards] = useState<Record<string, boolean>>({});
   const neonMode = FORCE_NEON_CARD_STYLE;
@@ -180,8 +161,8 @@ export const Hand = memo(function Hand({
     startY: number;
     rect: DOMRect;
   } | null>(null);
-  const handGlobalScale = useCardScalePreset('table');
-  const effectiveScale = cardScale * handGlobalScale;
+  const handGlobalScale = useCardScalePreset('board');
+  const effectiveScale = cardScale * handGlobalScale * HAND_CARD_SCALE;
   const cardWidth = CARD_SIZE.width * effectiveScale;
   const cardHeight = CARD_SIZE.height * effectiveScale;
   const cardSize = useMemo(() => ({ width: cardWidth, height: cardHeight }), [cardWidth, cardHeight]);
@@ -421,10 +402,12 @@ export const Hand = memo(function Hand({
             const apCost = Number.isFinite(rawApCost) ? Math.max(0, Math.round(rawApCost)) : 0;
             const effectiveRarity = resolveEffectiveRarity(card, orimDefinitions);
             const effectiveCard = effectiveRarity === card.rarity ? card : { ...card, rarity: effectiveRarity };
-            const handMinimalOverlay = {
-              title: getFoundationStyleHandName(effectiveCard),
-              cost: String(apCost),
-            };
+            const handMinimalOverlay = useMinimalOverlay
+              ? {
+                  title: getFoundationStyleHandName(effectiveCard),
+                  cost: String(apCost),
+                }
+              : undefined;
             const rarityKey = String(effectiveCard.rarity ?? 'common').toLowerCase();
             const useRarityVisuals = rarityKey !== 'common';
             const rarityGlowByKey: Record<string, string> = {
@@ -440,7 +423,7 @@ export const Hand = memo(function Hand({
               ? (glowElement === 'N' ? '#ffffff' : getNeonElementColor(glowElement))
               : '#8a8f98';
             const cooldownScale = isPlayable ? 1 : 0.67;
-            const baseScale = isHovered ? FAN.hoverScale : 1;
+            const baseScale = isHovered ? HAND_HOVER_SCALE : 1;
             const finalScale = isHovered ? baseScale : baseScale * cooldownScale;
             const canDrag = interactionMode === 'dnd' && isPlayable;
             const handBorderColorOverride = effectiveWatercolorOnly
@@ -461,6 +444,7 @@ export const Hand = memo(function Hand({
             const isInspecting = longPressInspect.isPressingId(card.id);
             const isTapped = card.canTap ? Boolean(tappedCards[card.id]) : false;
             const cardClickEnabled = interactionMode === 'click' && isPlayable && (onCardClick || card.canTap);
+            const effectiveDisableTilt = effectiveWatercolorOnly || isImmersive || disableTilt;
             const handlePressStart = (event: React.PointerEvent) => {
               if (!isPlayable) return;
               if (canDrag && onCardLongPress && event.pointerType === 'touch') {
@@ -573,8 +557,8 @@ export const Hand = memo(function Hand({
                       orimDefinitions={orimDefinitions}
                       borderColorOverride={handBorderColorOverride}
                       boxShadowOverride={handBoxShadowOverride}
-                      disableTilt={effectiveWatercolorOnly}
-                      disableLegacyShine={effectiveWatercolorOnly}
+                      disableTilt={effectiveDisableTilt}
+                      disableLegacyShine={effectiveDisableTilt}
                       watercolorOnly={effectiveWatercolorOnly}
                       disableTemplateArt
                       faceDown={isTapped}

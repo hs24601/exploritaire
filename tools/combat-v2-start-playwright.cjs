@@ -1,0 +1,15 @@
+const {chromium}=require('playwright'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
+(async()=>{const browser=await chromium.launch({channel:'msedge',headless:true});try{
+ const page=await browser.newPage({viewport:{width:1280,height:800}}),errors=[];page.on('pageerror',e=>errors.push(e.message));
+ const base=process.argv[2]||'http://127.0.0.1:5178';await page.goto(base+'/idle.html?combatv2&seed=17&quality=low',{waitUntil:'domcontentloaded'});await page.getByRole('button',{name:'Start Combat',exact:true}).waitFor({state:'visible',timeout:120000});
+ const state=()=>page.evaluate(()=>window.__castle1111.handBoard);let s=await state();assert.equal(s.launch,'ready');const grids=s.grids,rank=s.foundation;await page.waitForTimeout(1000);assert.equal((await state()).time,20);
+ const readable=()=>page.locator('[data-source]').evaluateAll(cards=>cards.every(c=>c.textContent!=='✧'&&c.disabled));assert.ok(await readable());assert.notEqual(await page.locator('[data-foundation]').textContent(),'✧');
+ await page.getByRole('button',{name:'Start Combat',exact:true}).click();await page.locator('.cv2-countdown').waitFor({state:'visible'});assert.equal((await state()).launch,'countdown');assert.equal((await state()).time,20);assert.ok(await readable());
+ fs.mkdirSync('artifacts/combat-v2',{recursive:true});await page.screenshot({path:path.resolve('artifacts/combat-v2/countdown.png')});
+ await page.locator('canvas').first().focus();await page.keyboard.press('Space');assert.equal((await state()).launch,'countdown');
+ await page.waitForFunction(()=>document.querySelector('.cv2-count-digit')?.textContent==='2');assert.equal((await state()).time,20);assert.ok(await readable());
+ await page.waitForFunction(()=>document.querySelector('.cv2-count-digit')?.textContent==='1');assert.equal((await state()).time,20);assert.ok(await readable());
+ await page.waitForFunction(()=>window.__castle1111.handBoard.launch==='active');s=await state();assert.equal(s.phase,'play');assert.deepEqual(s.grids,grids);assert.equal(s.foundation,rank);assert.ok(s.time>19);assert.equal(await page.locator('[data-source]').first().isDisabled(),false);
+ await page.getByRole('button',{name:'New fight',exact:true}).click();assert.equal((await state()).launch,'ready');await page.locator('canvas').first().focus();await page.keyboard.press('Space');assert.equal((await state()).launch,'countdown');await page.setViewportSize({width:915,height:412});await page.waitForTimeout(100);const circle=await page.locator('.cv2-countdown').boundingBox(),foundation=await page.locator('[data-foundation]').boundingBox();assert.ok(circle.y+circle.height<foundation.y,'Countdown must not cover the field rank in landscape');assert.ok(await readable());await page.screenshot({path:path.resolve('artifacts/combat-v2/countdown-landscape.png')});
+ assert.deepEqual(errors,[]);console.log('Combat start: idle clock, visible cards, 3–2–1 sequence, no early input/skip, full turn at Go, restart and keyboard start passed.');
+}finally{await browser.close();}})().catch(e=>{console.error(e);process.exitCode=1;});

@@ -1,0 +1,473 @@
+/* Idle village golf (idle.html). Builds on village.css tokens and card faces. */
+.il-app {
+  --pad: 14px; --side: clamp(300px, 27vw, 440px);
+  position: relative;
+  grid-template-rows: auto minmax(0, 1fr); gap: 10px; padding: 10px 0 0;
+  background: radial-gradient(ellipse at 30% 0%, #1b2620 0%, var(--bg) 70%);
+  transition: background 900ms ease;
+}
+.il-app.is-night { background: radial-gradient(ellipse at 30% 0%, #18203a 0%, #0b0e16 70%); }
+
+/* ---------- HUD ---------- */
+.il-hud { padding-inline: var(--pad); display: flex; align-items: center; gap: 14px; min-width: 0; }
+.il-brand { display: inline-flex; align-items: center; gap: 8px; font: 700 20px/1 var(--font-card); color: var(--sun); flex: none; }
+.il-day { display: grid; min-width: 0; padding: 6px 12px; border-radius: 8px; background: var(--panel); border: 1px solid var(--line); white-space: nowrap; overflow: hidden; }
+.il-day-row { display: flex; align-items: center; gap: 14px; }
+.il-live-time { padding: 0; border: 0; background: none; color: var(--sun); cursor: pointer; }
+.il-day-n { font-weight: 800; }
+.il-clock { display: inline-flex; align-items: center; gap: 6px; color: var(--sun); font-weight: 800; }
+.is-night .il-clock { color: var(--night); }
+.il-phase { color: var(--muted); overflow: hidden; text-overflow: ellipsis; }
+.il-free { padding: 0 8px; border-radius: 999px; background: color-mix(in srgb, var(--sun) 20%, transparent); color: var(--sun); font-weight: 700; }
+.il-stores { display: flex; gap: 6px; margin-left: auto; flex: none; }
+.il-stores .vg-store.is-stone svg { color: var(--stone); }
+.il-fps { align-self: stretch; flex: none; min-width: 62px; }
+.il-menu { position: relative; flex: none; }
+.il-menu-pop { position: absolute; right: 0; top: calc(100% + 6px); z-index: 30; padding: 8px; border-radius: 10px; background: var(--panel-2); border: 1px solid var(--line-2); box-shadow: 0 10px 24px #0008; white-space: nowrap; }
+
+/* ---------- Main: the worksite table on the left, the larger village on the right ---------- */
+.il-stage { min-height: 0; container-type: size; }
+.il-main { display: grid; grid-template-columns: 40vw minmax(0, 1fr); column-gap: 10px; height: 100%; background: var(--bg); }
+.il-village { display: flex; flex-direction: column; gap: 10px; min-width: 0; min-height: 0; }
+.il-table { order: -1; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.il-combos { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--good); font-weight: 700; }
+.il-daylight { position: relative; margin-left: auto; flex: 0 1 120px; min-width: 60px; height: 10px; border-radius: 999px; background: #0007; box-shadow: inset 0 0 0 1px #ffffff1a; overflow: hidden; }
+.il-daylight i { position: absolute; inset: 0 auto 0 0; background: linear-gradient(90deg, var(--sun), #e98a4a); transition: width 300ms ease; }
+.is-night .il-daylight i { background: linear-gradient(90deg, var(--night), #5a63b8); }
+.il-felt {
+  position: relative; isolation: isolate; flex: 1 1 0; min-width: 0; min-height: 0; border-radius: 14px 0 0 14px;
+  background: radial-gradient(ellipse at 50% 30%, #2c4a3a, #1d3328 70%, #182a21);
+  box-shadow: inset 0 0 0 1px #ffffff14, inset 0 0 60px #0006;
+  transition: background 900ms ease;
+}
+.is-night .il-felt { background: radial-gradient(ellipse at 50% 30%, #23304a, #18213a 70%, #121a2e); }
+.il-worksite-scenery { position: absolute; inset: 0; filter: brightness(var(--puzzle-light)); }
+.il-worksite-scenery.is-forest {
+  --scenery-far: url('/assets/runtime/environment/watercolor/v1/woods-cluster-sprite-v1.png');
+  --scenery-near: url('/assets/runtime/environment/watercolor/v1/pine-sprite-v1.png');
+}
+.il-worksite-scenery.is-berries {
+  --scenery-far: url('/assets/runtime/environment/watercolor/v1/berry-patch-sprite-empty-v1.png');
+  --scenery-near: url('/assets/runtime/environment/watercolor/v1/berry-patch-sprite-v2.png');
+}
+.il-worksite-scenery.is-quarry {
+  --scenery-far: url('/assets/runtime/environment/watercolor/v1/mountain-peak-sprite-v1.png');
+  --scenery-near: url('/assets/runtime/environment/watercolor/v1/stone-spill-v1.png');
+}
+.il-worksite-scenery.is-pond {
+  --scenery-far: url('/assets/runtime/environment/watercolor/v1/stone-spill-v1.png');
+  --scenery-near: url('/assets/runtime/environment/watercolor/v1/berry-patch-sprite-empty-v1.png');
+  background: radial-gradient(ellipse 88% 43% at 68% 79%, #4d7888 19%, #789a9c 61%, #a7b5ab 71%, transparent 79%);
+}
+.il-worksite-scenery.is-pond::before {
+  content: ''; position: absolute; inset: 47% 0 0;
+  background: radial-gradient(ellipse 33% 5% at 65% 32%, #c2d6cf70, transparent),
+    radial-gradient(ellipse 47% 8% at 51% 61%, #c2d6cf50, transparent),
+    radial-gradient(ellipse 42% 7% at 78% 65%, #364f6470, transparent);
+}
+.il-scenery-far, .il-scenery-near { position: absolute; }
+.il-scenery-far {
+  inset: 11% 38% 57% -8%;
+  background: var(--scenery-far) left bottom / contain no-repeat;
+  opacity: .72; filter: saturate(.75);
+}
+.il-scenery-near {
+  inset: 26% -12% 19% 37%;
+  background: var(--scenery-near) right bottom / contain no-repeat;
+}
+.il-worksite-scenery:is(.is-berries, .is-pond) .il-scenery-near { bottom: 5%; }
+.il-scenery-shade {
+  position: absolute; inset: 0; z-index: 1;
+  background: linear-gradient(#18252224, #15251e46 50%, #101b17c2);
+}
+.il-wrap-up {
+  position: absolute; z-index: 8; left: 50%; top: 50%; translate: -50% -50%; display: grid; justify-items: center; gap: 10px;
+  padding: 14px 18px; border-radius: 12px; background: #121b20ee; border: 1px solid var(--line-2); box-shadow: 0 12px 30px #000a; text-align: center;
+  width: max-content; max-width: calc(100% - 24px); animation: il-rise 300ms ease-out both;
+}
+.il-wrap-up b { color: var(--good); }
+@keyframes il-rise { from { opacity: 0; transform: translateY(8px); } }
+
+/* Agenda: today's worksites in order, with their crews. */
+.il-agenda { display: flex; gap: 6px; min-width: 0; overflow: hidden; list-style: none; margin: 0; padding: 0; }
+.il-agenda li { display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px 3px 6px; border-radius: 999px; background: var(--panel); border: 1px solid var(--line); color: var(--muted); flex: none; }
+.il-agenda li.is-now { border-color: var(--sun); color: var(--sun); box-shadow: 0 0 0 1px var(--sun) inset; }
+.is-night .il-agenda li.is-now { border-color: var(--night); color: var(--night); box-shadow: 0 0 0 1px var(--night) inset; }
+.il-agenda li.is-done { opacity: 0.55; }
+.il-agenda-crew { display: inline-flex; }
+.il-agenda-crew img { width: 24px; height: 24px; border-radius: 50%; object-fit: cover; background: #f3ede1; border: 1px solid #c9af76; }
+.il-agenda-crew img + img { margin-left: -7px; }
+.il-weather { color: var(--muted); }
+
+.il-board { position: absolute; inset: 42px clamp(5px, 1vw, 10px) clamp(5px, 1vw, 10px); display: flex; flex-direction: column; align-items: center; justify-content: space-evenly; min-height: 0; }
+.il-tableau { align-items: flex-start; }
+.il-pile.is-over { outline: 2px solid var(--sun); outline-offset: 4px; border-radius: 8px; }
+.il-playrow { display: flex; align-items: flex-start; justify-content: center; }
+.il-fcol { display: flex; flex-direction: column; align-items: center; gap: 4px; position: relative; }
+.il-fhead { display: flex; align-items: center; justify-content: center; gap: 5px; width: 100%; min-width: 0; white-space: nowrap; }
+.il-fname { font-weight: 800; overflow: hidden; text-overflow: ellipsis; }
+.il-fhead.is-idea { color: var(--sun); }
+.il-fhead.is-threat { color: #9be58a; }
+.il-kin-face { width: 30px; height: 30px; border-radius: 50%; object-fit: cover; background: #f3ede1; border: 2px solid #c9af76; flex: none; }
+.il-hearth-icon { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: #3a2518; color: #ffb36b; border: 2px solid #8c5a32; flex: none; }
+.il-likes.is-wood { color: var(--lumber); }
+.il-likes.is-food { color: var(--food); }
+.il-likes.is-stone { color: var(--stone); }
+.il-foundation { position: relative; }
+.il-shift { position: absolute; z-index: 2; left: 50%; bottom: 5px; translate: -50% 0; display: flex; align-items: center; justify-content: space-between; gap: 2px; width: min(73px, calc(100% - 4px)); padding: 3px 4px; border-radius: 999px; background: #121b20c8; pointer-events: none; }
+.il-shift i { flex: 0 1 8px; aspect-ratio: 1; border-radius: 50%; background: #0007; box-shadow: inset 0 0 0 1px #c9af7688; }
+.il-shift i.is-filled { background: var(--sun); box-shadow: 0 0 6px #f0bf5a88; }
+.il-cost-line { color: var(--sun); font-weight: 700; white-space: nowrap; line-height: 18px; }
+.il-cost-line.is-free { color: var(--good); }
+.il-hand-card.is-shake { animation: vg-shake 340ms ease; }
+.il-redeal { display: grid; place-content: center; gap: 6px; border-radius: 7px; border: 1px dashed var(--sun); background: #0004; color: var(--text); font-weight: 800; cursor: pointer; }
+.il-redeal .il-cost { color: var(--sun); }
+.il-redeal:hover { background: #0007; }
+
+.il-wild-slot, .il-idea-empty {
+  display: grid; place-content: center; justify-items: center; gap: 2px; border-radius: 7px; text-align: center;
+  border: 2px dashed #f0bf5a88; color: var(--sun); background: #0003; font-weight: 700;
+}
+.il-wild-slot span:first-child { font-size: 28px; line-height: 1; }
+.il-idea-empty { border-color: #ffffff30; color: var(--muted); padding: 6px; }
+.il-idea-empty.is-over { border-color: var(--sun); color: var(--sun); }
+.il-foundation.is-idea { outline-color: #f0bf5a88; }
+.il-idea-name { display: inline-flex; align-items: center; gap: 5px; min-width: 0; padding: 0; border: 0; background: none; color: var(--sun); cursor: pointer; }
+.il-needs { display: flex; justify-content: center; gap: 6px; white-space: nowrap; line-height: 18px; }
+.il-need { display: inline-flex; align-items: center; gap: 2px; font-weight: 700; color: var(--muted); }
+.il-need.is-met { color: var(--good); }
+.il-need.is-wood svg { color: var(--lumber); }
+.il-need.is-food svg { color: var(--food); }
+.il-need.is-stone svg { color: var(--stone); }
+
+.il-pop { position: absolute; left: 50%; top: 8%; z-index: 4; translate: -50% 0; padding: 1px 8px; border-radius: 999px; background: #121b20e8; color: var(--good); font-weight: 800; white-space: nowrap; pointer-events: none; animation: il-pop 1100ms ease-out both; }
+.il-pop.is-strike { color: #ff9a8a; }
+@keyframes il-pop { 0% { opacity: 0; transform: translateY(6px); } 15% { opacity: 1; transform: none; } 70% { opacity: 1; } 100% { opacity: 0; transform: translateY(-16px); } }
+
+/* ---------- Combat ---------- */
+.il-board.is-combat .il-tableau { filter: saturate(1.1); }
+.vg-card.il-combat { box-shadow: 0 0 0 2px #d0524c inset, 0 2px 0 #7b2522, 0 4px 12px rgba(208, 82, 76, 0.35); }
+.vg-card.il-combat .vg-card-glyph { opacity: 0.25; }
+.il-blade { position: absolute; right: 6%; bottom: 6%; width: 38cqw; height: 38cqw; color: #b0322d; filter: drop-shadow(0 1px 0 #fff8); }
+.vg-card.is-forest.il-combat .il-blade { color: #ffd2c4; filter: drop-shadow(0 1px 1px #000a); }
+.il-slime-card { display: grid; place-items: center; background: radial-gradient(circle at 50% 60%, #d8f5cf, #a9d89b 70%); border-color: #4f8a46; }
+.il-slime-blob { width: 78%; height: auto; }
+.il-slime-blob.is-attacking { animation: il-wobble 900ms ease-in-out infinite; transform-origin: 50% 100%; }
+@keyframes il-wobble { 50% { transform: scale(1.08, 0.92); } }
+.il-threat { display: grid; place-items: center; border-radius: 7px; background: radial-gradient(circle at 50% 60%, #3c5a33, #1d2d1a 75%); box-shadow: 0 0 0 2px #7ccf6a88, 0 0 18px #7ccf6a44; }
+.il-hp { position: relative; width: calc(100% - 14px); border-radius: 9px; background: #0008; }
+.il-hp i { position: absolute; inset: 0 auto 0 0; border-radius: 9px; background: linear-gradient(90deg, #4f9a43, #8bdc76); transition: width 240ms ease; }
+.il-hp b { position: relative; display: block; text-align: center; font-size: 16px; line-height: 18px; color: #fff; text-shadow: 0 1px 2px #000; }
+
+/* ---------- Hand ---------- */
+.il-hand { position: absolute; inset: auto 0 0; height: 170px; z-index: 10; pointer-events: none; }
+.il-hand-position { position: absolute; left: 50%; top: 7px; pointer-events: auto; }
+.il-kin-card { transition: scale 120ms ease; display: block; width: 100%; height: 100%; padding: 0; border: 0; background: none; cursor: pointer; }
+.il-kin-card-art { width: 100%; height: 100%; object-fit: cover; }
+.il-kin-card .trading-card { width: 100%; height: 100%; font-size: 12px; }
+.il-hand-card { position: relative; cursor: grab; touch-action: none; transition: transform 120ms ease, scale 120ms ease; }
+@media (hover: hover) and (pointer: fine) {
+  .il-hand-position:hover { z-index: 1; }
+  .il-hand-position:hover > :is(.il-hand-card, .il-kin-card) {
+    scale: var(--hand-hover-scale);
+    transform-origin: center bottom;
+  }
+}
+.il-hand-card.is-lifted > .vg-card { opacity: 0.3; }
+.il-hand-face { display: grid; grid-template-rows: 1fr auto; justify-items: center; align-items: center; padding: 8% 4% 10%; text-align: center; }
+.il-hand-face.is-idea { grid-template-rows: auto 1fr auto; background: linear-gradient(160deg, #fff6dc, #f1dfae); border-color: #c9a05a; }
+.il-hand-face.is-wild { background: linear-gradient(160deg, #fdf3d4, #f3d57c); }
+.il-hand-face.is-dig { background: linear-gradient(160deg, #efe2cf, #cfb08a); }
+.il-hand-face.is-peek { background: linear-gradient(160deg, #e6eefb, #bccbe8); }
+.il-hand-face.is-sundial { background: linear-gradient(160deg, #efe9da, #d6c7a0); }
+.il-hand-kicker { font-size: 16px; font-weight: 800; color: #9a6a1d; letter-spacing: 0.04em; text-transform: uppercase; line-height: 1; }
+.il-hand-icon { display: grid; place-items: center; color: #3b2f22; }
+.il-hand-name { font: 700 16px/1.05 var(--font-card); color: var(--ink); max-width: 100%; overflow-wrap: anywhere; }
+.il-wild-star { font-size: 36px; line-height: 1; color: #b17a12; }
+
+/* ---------- Village map ---------- */
+.il-map-wrap { flex: 1 1 0; min-height: 0; }
+.il-map { position: relative; overflow: hidden; isolation: isolate; border-radius: 0 12px 12px 0; }
+
+.il-meta { color: var(--dim); white-space: nowrap; }
+.il-line { display: flex; align-items: flex-start; gap: 8px; line-height: 1.35; }
+.il-line + .il-line { margin-top: 4px; }
+.il-line svg { flex: none; margin-top: 2px; color: var(--sun); }
+.is-night .il-line svg { color: var(--night); }
+
+/* Kin portrait inside the foundation frame (top right; the rank keeps the top left). */
+.il-fbadge { position: absolute; z-index: 2; right: 5px; top: 5px; display: grid; place-items: center; overflow: hidden; border-radius: 50%;
+  background: #f3ede1; border: 2px solid #c9af76; box-shadow: 0 2px 4px #0006; pointer-events: none; color: #ffb36b; }
+.il-fbadge img { width: 100%; height: 100%; object-fit: cover; }
+.il-foundation .il-fbadge:has(svg) { background: #3a2518; border-color: #8c5a32; }
+
+/* Receipt flight clone (receiptFlight.ts). */
+.il-flight { position: fixed; z-index: 60; margin: 0; pointer-events: none; transform-origin: 0 0; }
+
+/* Scene title over the map: the shared village title treatment. */
+.il-scene-title { position: absolute; z-index: 9; left: 0; top: 0; padding: 6px 12px; pointer-events: none; }
+.il-scene-title :is(h1, h2) { font-size: clamp(22px, 2vw, 32px); }
+.il-table-head { right: 0; height: 42px; justify-content: flex-start; gap: 10px; }
+.il-table-head :is(.il-combos, .il-daylight) { pointer-events: auto; }
+.il-site-title { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; flex: none; color: #f6d894; }
+
+.il-auto { flex: none; touch-action: none; }
+.il-auto:active { background: color-mix(in srgb, var(--sun) 30%, var(--panel-2)); }
+
+@media (prefers-reduced-motion: reduce) {
+  .il-slime-blob.is-attacking, .il-pop, .il-wrap-up, .vg-card.is-landed { animation: none; }
+  .il-hand-card, .il-kin-card, .il-felt, .il-app { transition: none; }
+}
+
+/* Board extras: trait stars, idea progress, ideas for another site. */
+.il-trait { position: absolute; z-index: 2; left: 50%; bottom: 24px; translate: -50% 0; padding: 0 5px; border-radius: 999px; background: #121b20c8; color: var(--sun); line-height: 18px; pointer-events: none; }
+.il-felt.is-over .il-board { filter: brightness(0.6) saturate(0.7); transition: filter 300ms ease; }
+.il-idea-count { position: absolute; z-index: 2; left: 50%; bottom: 5px; translate: -50% 0; padding: 0 7px; border-radius: 999px; background: #121b20d0; color: var(--sun); font-weight: 800; line-height: 20px; pointer-events: none; }
+.il-hand-card.is-elsewhere > .vg-card { filter: saturate(0.45) brightness(0.8); }
+.il-hand-face.is-stock { background: linear-gradient(160deg, #efe9da, #d6c7a0); }
+/* Pond cards: wet blue-cream face with a fish; deep blue back. */
+.vg-card.il-pond:not(.is-back) { --suit: #2d6c8f; background: linear-gradient(170deg, #f4f6f2, #dcebef); border-color: #b5ccd4; }
+.vg-card.is-back.il-pond { --back: #1f3b52; }
+/* Slime HP inside the threat frame. */
+.il-threat { position: relative; }
+.il-threat .il-hp { position: absolute; left: 7px; right: 7px; bottom: 6px; width: auto; }
+.il-board.is-compact :is(.il-fbadge, .il-trait, .il-shift, .il-idea-count, .vg-card-glyph) { display: none; }
+.il-board.is-compact :is(.vg-foundation, .il-pile.is-over) { outline-offset: 1px; }
+.il-board.is-compact .il-idea-empty { padding: 0; }
+.il-board.is-compact .il-threat .il-hp { inset: auto 2px 2px; }
+@media (max-width: 900px) { .il-agenda { display: none; } }
+@media (max-width: 600px) {
+  .il-hud { gap: 5px; padding-inline: 6px; }
+  .il-day { padding-inline: 6px; }
+  .il-stores { gap: 3px; }
+  .il-stores .vg-store { padding-inline: 4px; }
+  .il-fps { min-width: 54px; }
+  .il-day-row { gap: 5px; }
+  .il-table-head { gap: 4px; }
+  .il-table-head .il-site-title { font-size: 16px; }
+  .il-site-title svg, .il-combos { display: none; }
+  .il-daylight { min-width: 0; }
+}
+
+/* Lost Glen before Cir has cleared a path. */
+.il-map.is-veiled { background: #030409; }
+.il-map.is-veiled .vg-map-field { filter: brightness(.08); }
+.il-map.is-veiled .vg-map > :not(.vg-sapling) { filter: brightness(.065); }
+.il-map.is-veiled .vg-sapling.is-veiled { z-index: 2; pointer-events: none; }
+.il-map.is-veiled .vg-sapling.is-veiled::before { opacity: .68; }
+.il-map.is-veiled .vg-tile { cursor: default; }
+.il-map.is-veiled.is-armed .vg-map-field > .vg-grid { filter: none; opacity: .28; }
+.il-map.is-veiled.is-armed .vg-map-field { filter: none; background: #05050b; }
+.il-map.is-veiled.is-armed .vg-tile[data-placement-valid=true] {
+  filter: none;
+  cursor: crosshair;
+  outline: 1px solid #c7b0e058;
+  background: #8a68a424;
+}
+.il-map.is-veiled.is-armed .vg-tile[data-placement-valid=true]:is(:hover, :focus-visible) { background: #8a68a455; }
+.il-map.is-veiled.is-armed .vg-tile[data-placement-valid=false] { cursor: not-allowed; }
+.vg-map-guide { position: absolute; z-index: 5; display: grid; place-items: center; pointer-events: none;
+  transition: left 150ms ease-out, top 150ms ease-out; }
+.vg-map-guide img { width: 58%; aspect-ratio: 1; object-fit: cover; border: 1px solid #d8c2ff; border-radius: 50%;
+  box-shadow: 0 0 13px #9973e5b0; background: #1a1631; }
+.vg-map-guide.is-iso { translate: -50% -90%; aspect-ratio: 1; }
+.vg-map-guide.is-iso img { width: 100%; }
+.il-kin-card[aria-pressed=true] { outline: 2px solid #d5bcf0; border-radius: 7px; }
+.il-cir-ghost { width: 100%; height: 100%; object-fit: contain; border-radius: 7px; background: #130d24; }
+
+.il-felt.is-awakening .vg-puzzle-atmosphere { background: #030308; }
+.il-felt.is-awakening .vg-puzzle-sky { background: linear-gradient(#020206, #100d1f); }
+.il-felt.is-awakening :is(.vg-puzzle-sun, .vg-puzzle-moon, .vg-puzzle-stars, .vg-puzzle-clouds) { display: none; }
+.il-felt.is-awakening .il-site-title em {
+  color: #9455b5;
+  text-shadow: 0 1px 2px #170b23, 0 0 12px #805aa04d;
+}
+.il-felt.is-awakening .il-site-title::after {
+  background: linear-gradient(90deg, #633984, transparent);
+}
+.il-felt.is-awakening .vg-puzzle-mist {
+  z-index: 2;
+  inset: 31% -14% auto;
+  height: 62%;
+  background: radial-gradient(ellipse 48% 25% at 18% 30%, #3b205c9e, transparent 100%),
+    radial-gradient(ellipse 50% 20% at 74% 48%, #49276785, transparent 100%),
+    radial-gradient(ellipse 55% 22% at 39% 76%, #2d153fbd, transparent 100%);
+  opacity: calc((var(--opening-dim) - .52) * 1.9);
+  animation: il-miasma-drift 23s ease-in-out infinite alternate;
+  transition: opacity 500ms ease;
+  pointer-events: none;
+}
+@keyframes il-miasma-drift {
+  from { transform: translate3d(-5%, 2%, 0); }
+  to { transform: translate3d(5%, -3%, 0); }
+}
+.il-felt.is-awakening .il-scenery-shade { background: #010106; opacity: var(--opening-dim); transition: opacity 500ms ease; }
+.il-felt.is-awakening .il-scenery-far { opacity: 1; }
+.il-felt.is-awakening .il-scenery-near { filter: saturate(.22); }
+.il-felt.is-awakening .il-worksite-scenery::after {
+  content: ''; position: absolute; inset: 59% 50% 3% -10%;
+  background: url('/assets/runtime/environment/watercolor/v1/berry-patch-sprite-empty-v1.png') left bottom / contain no-repeat;
+  filter: saturate(.2);
+}
+.il-felt.is-awaiting-cir .il-board-layer { visibility: hidden; }
+.il-felt.is-awakening .il-tableau .vg-card {
+  color: #eee5f9; border-color: #504463;
+  background: radial-gradient(ellipse at 70% 90%, #302236, transparent 60%), linear-gradient(158deg, #1c1726, #09080e);
+  box-shadow: inset 0 1px #b995d42b, 0 2px #08050d, 0 4px 12px #000b;
+}
+.il-felt.is-awakening .il-tableau .vg-card-glyph { color: #b590cc; opacity: .52; }
+.il-felt.is-awakening .il-foundation .vg-card { background: linear-gradient(150deg, #faf0ff, #bb9ed7); }
+.il-felt.is-awakening .il-fbadge { display: grid; right: 2px; top: 2px; border-width: 1px; }
+.il-felt.is-awakening :is(.il-shift, .il-trait) { display: none; }
+.il-board.is-rippling .vg-pile-card { animation: il-dark-ripple 410ms cubic-bezier(.2,.7,.27,1) var(--ripple-delay) both; }
+@keyframes il-dark-ripple {
+  from { opacity: 0; transform: translateY(16px) scale(.9); }
+  55% { opacity: 1; filter: brightness(1.65); }
+  to { opacity: 1; transform: none; filter: none; }
+}
+.il-board.is-rippling .il-foundation::after {
+  content: ''; position: absolute; inset: 0; pointer-events: none; border-radius: inherit;
+  box-shadow: 0 0 24px 12px #fde0ff9e; animation: il-impact-ring 600ms ease-out both;
+}
+@keyframes il-impact-ring { from { opacity: 1; scale: .45; } to { opacity: 0; scale: 1.9; } }
+.il-cir-landing { position: absolute; inset: 0; z-index: 7; pointer-events: none; overflow: clip; }
+.il-cir-landing canvas { position: fixed; inset: 0; width: 100vw; height: 100dvh; }
+.il-cir-landing svg { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; }
+.il-cir-landing path { fill: none; stroke: #a89ac5; stroke-width: .35; }
+.il-cir-landing circle { fill: #f6eeff; }
+.il-cir-landing img { position: absolute; left: 0; top: 0; aspect-ratio: 1; width: clamp(30px, 5vw, 82px); object-fit: cover; border-radius: 50%;
+  background: #d7b9ff; box-shadow: 0 0 10px 3px #f2d6ff, 0 0 26px 7px #a674ff; }
+@media (prefers-reduced-motion: reduce) {
+  .vg-map-guide { transition: none; }
+  .il-board.is-rippling .vg-pile-card, .il-board.is-rippling .il-foundation::after { animation: none; }
+  .il-felt.is-awakening .il-scenery-shade { transition: none; }
+  .il-felt.is-awakening .vg-puzzle-mist { animation: none; transition: none; }
+}
+
+.il-opening-screen { position: fixed; inset: 0; overflow: hidden; }
+.il-opening-screen:has(.il-cir-constellation) .stellar-stage { right: 28%; }
+.il-opening-screen[data-complete=true] .stellar-stage { opacity: .07; transition: opacity 480ms ease; }
+.il-cir-constellation { position: absolute; inset: 0; z-index: 12; width: 100%; height: 100%; pointer-events: none; }
+.il-reward-frame { position: absolute; inset: 0; z-index: 10; pointer-events: none; }
+.il-reward-frame .il-kin-card { touch-action: none; }
+.il-reward-frame .il-kin-card-art { object-fit: contain; }
+.il-reward-frame[data-imprinted=false] .il-kin-card-art { opacity: 0; }
+.il-reward-frame[data-imprinted=false] .il-hand-position { pointer-events: none; }
+.il-reward-frame[data-imprinted=true] .il-kin-card { animation: il-cir-card-charge 1.45s ease-out both; }
+.il-summoned-cir {
+  position: absolute; z-index: 6; top: 43%; left: 50%; translate: -50% -50%;
+  width: min(82vw, 68dvh, 640px); pointer-events: none;
+  filter: drop-shadow(0 0 24px #f5924c8a); animation: il-cir-summon 650ms ease-out both;
+}
+@keyframes il-cir-card-charge {
+  from { filter: brightness(1.95) drop-shadow(0 0 23px #ffb362); }
+  to { filter: brightness(1) drop-shadow(0 0 6px #ffb36260); }
+}
+@keyframes il-cir-summon {
+  from { opacity: .15; scale: .72; filter: brightness(2) drop-shadow(0 0 55px #ffc881); }
+  to { opacity: 1; scale: 1; }
+}
+@media (max-width: 759px) {
+  .il-opening-screen:has(.il-cir-constellation) .stellar-stage { top: min(27dvh, 64vw); right: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .il-opening-screen[data-complete=true] .stellar-stage { transition: none; }
+  .il-reward-frame[data-imprinted=true] .il-kin-card, .il-summoned-cir { animation: none; }
+}
+.il-stellar.stellar { position: absolute; z-index: 1; inset: 0; background: #03050d; }
+.il-stellar .stellar-stage { inset: 12px 0 36px; }
+.il-stellar .stellar-board { transition: none; }
+.il-stellar .stellar-board[data-dealing] .card { transition: none; }
+.il-stellar[data-started=false] .stellar-stage { visibility: hidden; pointer-events: none; }
+.il-stellar[data-active=false] :is(.stockdraw, .stockwell, .stocklabel, .card.down) { visibility: hidden; }
+.il-stellar .stockdraw {
+  position: absolute; z-index: 275; padding: 0; border: 0; border-radius: 10px;
+  background: transparent; cursor: pointer; touch-action: manipulation;
+}
+.il-stellar .stockdraw:focus-visible { outline: 3px solid var(--gold); }
+@media (hover: hover) and (pointer: fine) {
+  .il-stellar .stockdraw:hover { box-shadow: 0 0 15px #b9cfff80; }
+}
+.il-starfield-cursor {
+  position: absolute; left: 0; top: 0; z-index: 2; width: 0; height: 0;
+  pointer-events: none; opacity: 0;
+}
+.il-starfield-cursor::before {
+  content: ''; position: absolute; width: 104px; aspect-ratio: 1; translate: -50% -50%;
+  background: radial-gradient(circle, #e8c8ff60, #6942ac22 16%, transparent 45%);
+  animation: il-starfield-sparkle 1.5s ease-in-out infinite alternate;
+}
+@keyframes il-starfield-sparkle { from { opacity: .68; scale: .94; } to { opacity: 1; scale: 1.06; } }
+.il-stellar .card[data-foundation=true] .front { border-color: var(--gold); }
+.il-starfield-tap {
+  position: absolute; inset: 0; border: 0; background: transparent; color: #cabde9;
+  display: grid; place-items: center; cursor: pointer; touch-action: manipulation;
+}
+.il-starfield-tap:focus-visible { outline: 2px solid #b998e0; outline-offset: -3px; }
+.il-starfield-tap svg {
+  width: clamp(28px, 4vw, 44px); height: auto; fill: #1d1432; stroke: currentColor; stroke-width: 1.6;
+  stroke-linecap: round; stroke-linejoin: round;
+  filter: drop-shadow(0 0 8px #9e7ed2);
+  animation: il-starfield-finger 1.8s ease-in-out infinite;
+}
+@keyframes il-starfield-finger {
+  0%, 100% { transform: translateY(5px); opacity: .72; }
+  38%, 55% { transform: translateY(-5px) scale(.94); opacity: 1; }
+}
+.il-stellar-count {
+  position: absolute; inset: auto 6px 8px; text-align: center; color: #eee6ff;
+  font-variant-numeric: tabular-nums; pointer-events: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .il-starfield-tap svg, .il-starfield-cursor::before, .il-stellar .card .inner { animation: none; }
+  .il-stellar.stellar .card, .il-stellar.stellar .card .inner { transition: none; }
+}
+
+/* One perspective camera, shared with Woods Meteo, projects sky and map. */
+.il-journey-world { position: absolute; inset: 0; overflow: hidden; background: #03050d; }
+.il-camera-projection { position: absolute; inset: 0; pointer-events: none; }
+.il-journey-sky, .il-journey-ground { position: absolute; left: 0; top: 0; overflow: hidden; backface-visibility: hidden; }
+.il-journey-sky { background: #03050d; }
+.il-journey-ground { background: #090b15; }
+.il-journey-ground .il-map-wrap { width: 100%; height: 100%; }
+.il-meteor-canvas { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 20; pointer-events: none; }
+.il-journey-world[data-cast-stage] .vg-map-guide { visibility: hidden; }
+.il-journey-world[data-cast-stage=impact] .vg-map-guide, .il-journey-world[data-cast-stage=settle] .vg-map-guide { visibility: visible; }
+.il-journey-table { position: absolute; inset: 0 60% 0 0; z-index: 3; background: radial-gradient(ellipse at 50% 65%, #21132c, #030308 80%); animation: il-dark-ripple 450ms both; }
+.il-journey-table .il-board-layer { position: absolute; inset: 0; }
+.il-journey-auto { position: absolute; top: 8px; right: 8px; z-index: 4; }
+.il-cir-sky-lit { position: absolute; left: 50%; top: 12%; height: 65%; max-width: 90%; object-fit: contain; transform: translateX(-50%); filter: drop-shadow(0 0 22px #ffa75b); opacity: var(--cir-stars, 0); }
+.il-journey .vg-map-guide { pointer-events: auto; cursor: grab; touch-action: none; transition: left 700ms ease, top 700ms ease; }
+.il-journey [data-vg-drag-origin] { opacity: 0 !important; }
+.il-hand-position { transition: transform 180ms ease; }
+.il-cir-move-cue { position: absolute; z-index: 10; left: 33%; top: 52%; width: 40px; pointer-events: none; animation: il-cir-guide 2.2s ease-in-out infinite; }
+.il-cir-move-cue svg { width: 40px; fill: #fff9; stroke: #fff; stroke-width: 1.5; filter: drop-shadow(0 2px 5px #000); }
+.il-cir-move-cue.is-step-1 { left: 40%; --cue-distance: 110px; }
+@keyframes il-cir-guide { 0%, 15% { opacity: 0; transform: translateX(0); } 30% { opacity: 1; } 80% { opacity: 1; transform: translateX(var(--cue-distance, 55px)); } 100% { opacity: 0; transform: translateX(var(--cue-distance, 55px)); } }
+@media (max-width: 600px) { .il-journey-table { inset: 0 0 50% 0; } }
+@media (prefers-reduced-motion: reduce) { .il-journey-world, .il-journey-ground, .il-hand-position, .il-journey .vg-map-guide { transition: none; } .il-cir-meteor, .il-cir-move-cue, .il-journey-table { animation-duration: 1ms; } }
+.il-cir-move-cue { animation-name: il-cir-guide-projected; }
+@keyframes il-cir-guide-projected { 0%,15% { opacity: 0; transform: translate(0,0); } 30% { opacity: 1; } 80% { opacity: 1; transform: translate(var(--cue-distance),var(--cue-y)); } 100% { opacity: 0; transform: translate(var(--cue-distance),var(--cue-y)); } }
+.il-hand[data-drop="hand-return"]::before { content: ''; position: absolute; left: 25%; right: 25%; bottom: 0; height: 145px; pointer-events: auto; }
+.il-journey-ground .vg-grid-reference { pointer-events: none; }
+
+.il-camera-projection { z-index: 1; pointer-events: auto; }
+.il-camera-sky { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+/* The same boundless Woods sky remains behind every camera angle. */
+.il-journey-sky, .il-journey-sky .il-stellar.stellar { background: transparent; }
+.il-journey-world[data-sky-renderer=shader] .stellar-sky { opacity: 0; }
+.il-cir-sky-lit { z-index: 3; width: min(70vw, 65vh); }
+.il-journey-world[data-cast-stage] .vg-grid-reference { visibility: hidden; }
+
+body:has(.il-journey-world[data-cast-stage]) .game-tooltip { display: none; }
+.il-journey-world[data-cast-stage] .il-journey-ground .vg-scene-title { visibility: hidden; }
+
+/* Optional camera authoring tools, tucked into Settings. */
+.il-camera-settings { position: fixed; top: max(10px, env(safe-area-inset-top)); right: max(10px, env(safe-area-inset-right)); z-index: 80; font-size: 16px; }
+.il-camera-settings.is-inline { position: relative; top: auto; right: auto; }
+.il-camera-settings > button { background: #17202ce6; color: #eee7d7; border-color: #a6987950; }
+.il-camera-settings-panel { position: absolute; top: calc(100% + 8px); right: 0; width: min(380px, calc(100vw - 24px)); box-sizing: border-box; max-height: calc(100dvh - 80px); overflow: auto; display: flex; flex-direction: column; gap: 12px; padding: 16px; border: 1px solid #a6987960; border-radius: 12px; background: #141b27f5; color: #eee7d7; box-shadow: 0 12px 30px #0008; }
+.il-camera-settings-panel label { display: flex; align-items: center; gap: 10px; min-height: 30px; cursor: pointer; }
+.il-camera-settings-panel input { width: 20px; height: 20px; accent-color: #ddc382; flex: none; }
+.il-camera-settings-panel textarea { box-sizing: border-box; width: 100%; height: min(42dvh, 390px); min-height: 130px; resize: none; padding: 10px; border: 1px solid #687386; border-radius: 6px; background: #080e17; color: #d8e5fb; font: 16px/1.4 monospace; white-space: pre; overflow: auto; }
+.il-camera-settings-panel [role=status] { color: #e6d399; font-size: 16px; }
