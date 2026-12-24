@@ -56,10 +56,12 @@ export function Seat({ game, seat, was, refTo }: { game: Game; seat: number; was
 
 export function Stock({ farm, refTo, onDown, onKey }: { farm: Farm; refTo: (el: HTMLElement | null) => void; onDown: (event: PointerEvent) => void; onKey: () => void }) {
   const { energy, asleep } = farm;
-  return <button type="button" ref={refTo} className={`fw-stock${energy || asleep ? '' : ' is-weary'}`} aria-label={`New foundation cards. ${energy} energy left`}
+  return <button type="button" className={`fw-stock${energy || asleep ? '' : ' is-weary'}`} aria-label={`New foundation cards. ${energy} energy left`}
     title={asleep ? 'Turn over: new foundation cards for an hour of sleep' : energy ? 'New foundation cards. Ends the streak, takes 1 energy and half an hour' : 'New foundation cards. Ends the streak and takes an hour'}
     onPointerDown={onDown} onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); onKey(); } }}>
     {Array.from({ length: Math.min(4, Math.max(1, asleep || energy)) }, (_, n) => <i key={n} style={{ '--n': n } as CSSProperties} />)}
+    {/* Only this top card travels when a new foundation card is turned up. */}
+    <span ref={refTo} className="fw-card is-back" />
     <b>{asleep ? <Art name="moon" /> : energy}</b>
   </button>;
 }
