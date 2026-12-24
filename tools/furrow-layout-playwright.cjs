@@ -1,10 +1,11 @@
-// Layout and input check for furrow.html: every screen at two desktop sizes, then real mouse, touch and keys.
-//   node tools/furrow-layout-playwright.cjs   (dev server on :5178; BASE, PW_CHROMIUM and OUT override)
+// Layout and input check for furrow.html and furrow3d.html: every screen at two desktop sizes, then real mouse, touch and keys.
+//   node tools/furrow-layout-playwright.cjs [furrow3d]   (dev server on :5178; BASE, PW_CHROMIUM and OUT override)
 const fs = require('fs');
 const { chromium } = require('playwright');
 const { findLayoutDefects } = require('./lib/layout-check.cjs');
 const BASE = process.env.BASE || 'http://localhost:5178';
-const OUT = process.env.OUT || 'artifacts/furrow';
+const PAGE = process.argv[2] || 'furrow', SOLID = PAGE === 'furrow3d';
+const OUT = process.env.OUT || `artifacts/${PAGE}`;
 const executablePath = process.env.PW_CHROMIUM || (fs.existsSync('/opt/pw-browsers/chromium') ? '/opt/pw-browsers/chromium' : undefined);
 const SIZES = [[1280, 720], [1912, 914]];
 const problems = [];
@@ -13,17 +14,20 @@ const PARTS = '.fw-day, .fw-purse, .fw-tool, .fw-slate, .fw-column, .fw-streak, 
 
 (async () => {
   fs.mkdirSync(OUT, { recursive: true });
-  const browser = await chromium.launch({ executablePath });
+  const browser = await chromium.launch({ executablePath, args: SOLID ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] : [] });
   const open = async (query, size, touch) => {
     const page = await browser.newPage({ viewport: { width: size[0], height: size[1] }, hasTouch: !!touch, reducedMotion: 'reduce' });
     page.on('pageerror', error => problems.push(`${query}: ${error.message}`));
-    page.on('console', message => { if (message.type() === 'error' && !/Failed to load resource/.test(message.text())) problems.push(`${query}: ${message.text()}`); });
-    await page.goto(`${BASE}/furrow.html?${query}`, { waitUntil: 'load' });
+    page.on('console', message => { if (message.type() === 'error' && !/Failed to load resource|GPU stall/.test(message.text())) problems.push(`${query}: ${message.text()}`); });
+    // The 3D valley is drawn one frame at a time here; without a graphics card it could not keep up on its own.
+    await page.goto(`${BASE}/${PAGE}.html?${query}${SOLID ? '&hold&fx=low' : ''}`, { waitUntil: 'load' });
     await page.waitForSelector('.fw-app');
     await page.waitForFunction(() => [...document.images].every(img => img.complete));
+    if (SOLID) await page.waitForFunction(() => window.__valley);
     return page;
   };
   const audit = async (page, name, root, parts) => {
+    if (SOLID) await page.evaluate(() => { for (let i = 0; i < 40; i++) window.__valley.update(.05); window.__valley.step(.01); });
     await page.waitForTimeout(250);
     const defects = await findLayoutDefects(page, root, { parts, forbidScroll: true });
     await page.screenshot({ path: `${OUT}/${name}.jpg`, type: 'jpeg', quality: 84 });
@@ -73,6 +77,16 @@ const PARTS = '.fw-day, .fw-purse, .fw-tool, .fw-slate, .fw-column, .fw-streak, 
   expect(game.farm.today.cards > 3 && game.farm.today.draws === draws, `holding Ctrl plays on without drawing (${game.farm.today.cards} cards)`);
   await drag(page, page.locator('.fw-stock'), await middle(page.locator('.fw-seat').first()));
   expect((await state(page)).farm.today.draws === draws + 1, 'the stock can be dragged onto the foundation');
+  if (SOLID) {
+    const look = () => page.evaluate(() => { const V = window.__valley; for (let i = 0; i < 6; i++) V.update(.02); return { turn: V.view.turn, far: V.view.camera.position.distanceTo(V.view.focus) }; });
+    const cards = (await state(page)).farm.today.cards, was = await look();
+    await page.mouse.move(640, 250); await page.mouse.down(); await page.mouse.move(840, 260, { steps: 5 }); await page.mouse.up();
+    const turned = await look();
+    await page.mouse.wheel(0, -400); await page.mouse.wheel(0, -400);
+    const near = await look();
+    expect(Math.abs(turned.turn - was.turn) > 0.4 && (await state(page)).farm.today.cards === cards, 'dragging the valley looks around and plays nothing');
+    expect(near.far < turned.far * 0.95, 'the wheel moves closer');
+  }
   await page.close();
 
   const touch = await open('state=duo', SIZES[0], true);

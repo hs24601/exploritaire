@@ -865,6 +865,7 @@ export default defineConfig({
         seamlessProgression: path.resolve(__dirname, 'seamless-progression.html'),
         hollow: path.resolve(__dirname, 'hollow.html'),
         furrow: path.resolve(__dirname, 'furrow.html'),
+        furrow3d: path.resolve(__dirname, 'furrow3d.html'),
         musicaltableaus: path.resolve(__dirname, '117.html'),
         snowflakeSticker: path.resolve(__dirname, 'snowflake-sticker.html'),
         grid3x3: path.resolve(__dirname, '3xgrid.html'),

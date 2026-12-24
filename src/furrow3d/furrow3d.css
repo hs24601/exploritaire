@@ -1,0 +1,16 @@
+/* Furrow in 3D: the valley fills the page and the cards lie along its foot. */
+.is-3d .f3-view { inset: 0; background: #1b2036; }
+.f3-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; } .f3-canvas:active { cursor: grabbing; }
+.f3-pin { position: absolute; left: 0; top: 0; width: 0; height: 0; display: grid; place-items: center; pointer-events: none; will-change: transform; }
+.is-3d .fw-pop { position: static; translate: none; margin: 0; }
+.f3-site { width: calc(var(--u) * 96); } .is-3d .f3-fight { position: static; }
+.f3-trouble { position: absolute; left: 50%; top: 34%; translate: -50% 0; color: #fff3d8; } .f3-trouble a { color: #ffd97a; }
+
+.is-3d .fw-tray { background: linear-gradient(#1a121000, #1a1210b8 46%, #1a1210e0); border-top: 0; box-shadow: none; } .is-3d .fw-tray::before { display: none; }
+.is-3d.is-dream .fw-tray { background: linear-gradient(#11153a00, #11153ab8 46%, #11153ae6); }
+.is-3d .fw-face { box-shadow: inset 0 0 0 calc(var(--u) * 3) #fffaf0aa, 0 calc(var(--u) * 5) calc(var(--u) * 12) #0008; } .is-3d.is-dream .fw-face { box-shadow: inset 0 0 0 calc(var(--u) * 3) #ffffff1c, 0 calc(var(--u) * 5) calc(var(--u) * 12) #0009; }
+.is-3d .fw-agenda li { background: #1a1210a6; } .is-3d .fw-seat { background: #1a1210a6; }
+
+.is-3d .fw-veil { bottom: 0; }
+
+.f3-graphics { display: flex; align-items: center; gap: calc(var(--u) * 8); font-weight: 800; } .f3-graphics span { margin-right: .3em; } .fw-app .f3-graphics .fw-button { min-height: calc(var(--u) * 36); padding: 0 .9em; }

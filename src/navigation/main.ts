@@ -7,6 +7,7 @@ const endpoints = [
   { id: 'seamless-progression', name: 'Seamless Progression', icon: '∞', note: 'A world in the cards', href: '/seamless-progression.html' },
   { id: 'hollow', name: 'Hollow', icon: '☼', note: 'Tend the town, brave the Underroot', href: '/hollow.html' },
   { id: 'furrow', name: 'Furrow', icon: '❀', note: 'A farm that runs on golf', href: '/furrow.html' },
+  { id: 'furrow3d', name: 'Furrow 3D', icon: '❁', note: 'The same farm, in the round', href: '/furrow3d.html' },
   { id: 'proto', name: 'Proto', icon: '◇', note: 'Play and experiment', href: '/proto.html' },
 ] as const;
 
@@ -50,6 +51,13 @@ const variants: Record<string, readonly string[]> = {
     "state=duo",
     "state=late",
     "state=fair"
+  ],
+  "furrow3d": [
+    "state=night",
+    "state=duo",
+    "state=late",
+    "state=fair",
+    "fx=low"
   ],
   "proto": [
     "scenario=ember-explore",

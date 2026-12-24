@@ -6,6 +6,7 @@ import type { Beat, Note, Verb } from '../rules/work';
 import { goal } from '../rules/brain';
 import { Art, Star, VERB_ART, art, goodArt } from './bits';
 import { useStage, type Walker } from './useStage';
+import type { WorldProps } from '../Page';
 
 /** A place on the map: x and y in tiles, feet on the ground. */
 const at = (x: number, y: number, lift = 0): CSSProperties => ({ left: `calc(var(--t) * ${x + 0.5})`, top: `calc(var(--t) * ${y + 0.86})`, zIndex: Math.round(y * 10) + 10 + lift });
@@ -91,7 +92,7 @@ function light(farm: Farm): CSSProperties {
   return { backgroundColor: h < 20.5 ? '#8d5f94' : '#3d4182', opacity: Math.min(0.66, 0.5 + 0.06 * (h - 19)) };
 }
 
-export function World({ farm, beat, beats }: { farm: Farm; beat: Beat | null; beats: number }) {
+export function World({ farm, beat, beats }: WorldProps) {
   const host = useRef<HTMLDivElement>(null), world = useRef<HTMLDivElement>(null);
   const hero = useRef<HTMLDivElement | null>(null), mate = useRef<HTMLDivElement | null>(null);
   const stageRef = useStage(host, world, hero, mate);
