@@ -5,7 +5,7 @@ import type { Plot } from '../rules/town';
 import { isRipe } from '../rules/town';
 import type { Fx, Game } from '../rules/game';
 
-const ART = '/assets/runtime/hollow/v1/';
+const ART = `${import.meta.env.BASE_URL}assets/runtime/hollow/v1/`;
 export const art = (name: string) => `${ART}${name}.webp`;
 export const Art = ({ name, className, alt = '' }: { name: string; className?: string; alt?: string }) =>
   <img src={art(name)} className={className} alt={alt} draggable={false} />;
