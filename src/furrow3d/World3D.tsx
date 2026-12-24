@@ -69,6 +69,6 @@ export function World3D({ farm, beat, beats }: WorldProps) {
     {pops.map(pop => <Pin key={pop.id} valley={valley} x={pop.x} z={pop.y} up={(pop.tone === 'rest' ? 1.5 : 1.45) + pop.order * 0.42}>
       <span className={`fw-pop is-${pop.tone}`} style={{ animationDelay: `${pop.order * 45}ms` }}>{pop.text}{pop.good && <Art name={goodArt(pop.good)} />}{pop.tone === 'coin' && <Art name="coin" />}{pop.tone === 'wood' && <Art name="h:wood" />}{pop.tone === 'stone' && <Art name="h:stone" />}{pop.tone !== 'rest' && pop.tone !== 'coin' && <Star power={pop.star ?? 1} />}</span>
     </Pin>)}
-    {trouble && <p className="f3-trouble">This view needs WebGL 2. <a href="./furrow.html">Open the painted map instead</a></p>}
+    {trouble && <p className="f3-trouble">The 3D view needs WebGL 2, which is off in this browser.{import.meta.env.BASE_URL === '/' && <> <a href="/furrow.html">Open the painted map</a></>}</p>}
   </section>;
 }
