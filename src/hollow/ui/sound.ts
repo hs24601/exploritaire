@@ -1,0 +1,41 @@
+// A handful of synthesized notes: a run climbs a pentatonic scale, so a long one plays itself a tune.
+const SCALE = [0, 2, 4, 7, 9];
+const KEY = 'exploritaire.hollow.mute';
+let audio: AudioContext | null = null;
+let muted = (() => { try { return localStorage.getItem(KEY) === '1'; } catch { return false; } })();
+
+export const isMuted = () => muted;
+export function setMuted(next: boolean) { muted = next; try { localStorage.setItem(KEY, next ? '1' : '0'); } catch { /* not kept */ } }
+
+function note(freq: number, at: number, length: number, gain: number, type: OscillatorType = 'triangle') {
+  const ctx = audio!;
+  const osc = ctx.createOscillator(), amp = ctx.createGain();
+  osc.type = type;
+  osc.frequency.value = freq;
+  amp.gain.setValueAtTime(0, at);
+  amp.gain.linearRampToValueAtTime(gain, at + 0.008);
+  amp.gain.exponentialRampToValueAtTime(0.0001, at + length);
+  osc.connect(amp).connect(ctx.destination);
+  osc.start(at);
+  osc.stop(at + length + 0.02);
+}
+const ready = () => {
+  if (muted) return false;
+  try { audio ??= new AudioContext(); } catch { return false; }
+  if (audio.state === 'suspended') void audio.resume();
+  return true;
+};
+const pitch = (step: number) => 262 * 2 ** ((SCALE[step % 5] + 12 * Math.floor(step / 5)) / 12);
+
+export const sound = {
+  card(run: number, flourish: boolean) {
+    if (!ready()) return;
+    const now = audio!.currentTime, step = Math.min(run - 1, 14);
+    note(pitch(step), now, 0.32, 0.09);
+    if (flourish) [2, 4, 7].forEach((up, i) => note(pitch(step + up), now + 0.05 * (i + 1), 0.5, 0.06));
+  },
+  draw() { if (ready()) { note(196, audio!.currentTime, 0.16, 0.05, 'sine'); note(147, audio!.currentTime + 0.05, 0.2, 0.05, 'sine'); } },
+  hurt() { if (ready()) { note(82, audio!.currentTime, 0.3, 0.16, 'sawtooth'); note(61, audio!.currentTime + 0.04, 0.35, 0.14, 'square'); } },
+  build() { if (ready()) [0, 2, 4].forEach((step, i) => note(pitch(step), audio!.currentTime + i * 0.07, 0.3, 0.08)); },
+  glad() { if (ready()) [4, 5, 7, 9].forEach((step, i) => note(pitch(step), audio!.currentTime + i * 0.09, 0.5, 0.07)); },
+};

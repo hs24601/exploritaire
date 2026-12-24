@@ -863,6 +863,7 @@ export default defineConfig({
         village: path.resolve(__dirname, 'village.html'),
         idle: path.resolve(__dirname, 'idle.html'),
         seamlessProgression: path.resolve(__dirname, 'seamless-progression.html'),
+        hollow: path.resolve(__dirname, 'hollow.html'),
         musicaltableaus: path.resolve(__dirname, '117.html'),
         snowflakeSticker: path.resolve(__dirname, 'snowflake-sticker.html'),
         grid3x3: path.resolve(__dirname, '3xgrid.html'),
