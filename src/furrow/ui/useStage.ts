@@ -1,6 +1,6 @@
 // Moves the farmer, Banks and the camera. Cards can arrive faster than feet, so each walker keeps a
 // queue of tiles and hurries to use it up. Nothing here changes the game.
-import { useEffect, useRef, type RefObject } from 'react';
+import { useLayoutEffect, useRef, type RefObject } from 'react';
 import { HOME, TALL, WIDE, type Tile } from '../rules/data';
 
 export interface Walker { x: number; y: number; queue: Tile[]; look: Tile | null; heading: number; flip: boolean; walking: boolean }
@@ -32,7 +32,8 @@ function advance(w: Walker, dt: number) {
 export function useStage(host: RefObject<HTMLElement | null>, world: RefObject<HTMLElement | null>, hero: RefObject<HTMLElement | null>, mate: RefObject<HTMLElement | null>) {
   const scene = useRef<Scene>(null as unknown as Scene);
   scene.current ??= { hero: walker(), mate: walker(), night: false, cam: null, wake: () => {}, place: () => {} };
-  useEffect(() => {
+  // Runs before the page's own layout effect, which places both walkers on the first frame.
+  useLayoutEffect(() => {
     const s = scene.current;
     let frame = 0, last = 0;
     const paint = (el: HTMLElement | null, w: Walker, tile: number) => {
