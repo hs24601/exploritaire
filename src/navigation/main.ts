@@ -6,6 +6,7 @@ const endpoints = [
   { id: 'idle', name: 'Idle', icon: '✦', note: 'Begin beneath the stars', href: '/idle.html' },
   { id: 'seamless-progression', name: 'Seamless Progression', icon: '∞', note: 'A world in the cards', href: '/seamless-progression.html' },
   { id: 'hollow', name: 'Hollow', icon: '☼', note: 'Tend the town, brave the Underroot', href: '/hollow.html' },
+  { id: 'furrow', name: 'Furrow', icon: '❀', note: 'A farm that runs on golf', href: '/furrow.html' },
   { id: 'proto', name: 'Proto', icon: '◇', note: 'Play and experiment', href: '/proto.html' },
 ] as const;
 
@@ -43,6 +44,12 @@ const variants: Record<string, readonly string[]> = {
     "state=delve",
     "state=village",
     "state=boss"
+  ],
+  "furrow": [
+    "state=night",
+    "state=duo",
+    "state=late",
+    "state=fair"
   ],
   "proto": [
     "scenario=ember-explore",

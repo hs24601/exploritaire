@@ -5,6 +5,7 @@ import { useDrag } from '../../village/ui/drag';
 import { KNACKS, REACH, ROOM_NAMES, SITES, type KinId } from '../rules/data';
 import { nextRooms, room } from '../rules/delve';
 import { canDraw, canKnack, canPlay, draw, endShift, flourishEvery, goHome, knackOf, leaveCache, payer, play, plays, stock, swept, useKnack as playKnack, type Game } from '../rules/game';
+import { plan } from '../rules/solver';
 import { COLUMNS, jobsFor, type Rank } from '../rules/table';
 import { Icon, Pops, type Pop } from './bits';
 import { DelveMiddle, DelveSides } from './Delve';
@@ -90,7 +91,7 @@ export function TableView({ game, act, live, pops, tools }: { game: Game; act: A
     drag.begin(event, { kind: 'knack', id: seat, ghost: <span className="hl-knack is-ready is-held">{knack.name}</span>, width: 150, height: 44 }, (_, at) => { if (at.drop === 'place') cast(seat, at.index); }, () => cast(seat));
   };
 
-  const auto = useAuto(live, send, !active || armed !== null, () => flight.busyRef.current);
+  const auto = useAuto(() => plan(live())?.play ?? null, send, !active || armed !== null, () => flight.busyRef.current);
   useEffect(() => {
     const down = (event: KeyboardEvent) => {
       if (isTyping(event) || event.defaultPrevented) return;

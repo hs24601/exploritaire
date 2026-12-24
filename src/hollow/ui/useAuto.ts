@@ -1,22 +1,21 @@
 import { useEffect, useRef } from 'react';
 import { createWorldRailAutoPlay } from '../../book/worldRailAutoPlay';
 import { isTextEditingTarget } from '../../proto/keyboardInput';
-import type { Game } from '../rules/game';
-import { plan } from '../rules/solver';
+import type { Play } from '../rules/table';
 
 const isCtrl = (event: KeyboardEvent) => event.code === 'ControlLeft' || event.code === 'ControlRight';
 /** Ctrl or the Auto button: a tap plays one card, a hold keeps playing. It only ever plays cards, so it can't spend stamina or end anything. */
-export function useAuto(live: () => Game, send: (column: number, seat: number) => void, blocked: boolean, waiting: () => boolean) {
-  const now = useRef({ live, send, blocked, waiting });
-  now.current = { live, send, blocked, waiting };
+export function useAuto(next: () => Play | null, send: (column: number, seat: number) => void, blocked: boolean, waiting: () => boolean) {
+  const now = useRef({ next, send, blocked, waiting });
+  now.current = { next, send, blocked, waiting };
   const control = useRef<ReturnType<typeof createWorldRailAutoPlay> | null>(null);
   useEffect(() => {
     const auto = createWorldRailAutoPlay(() => {
       if (now.current.blocked) return 'complete';
       if (now.current.waiting()) return 'waiting';
-      const next = plan(now.current.live());
-      if (!next) return 'complete';
-      now.current.send(next.play.column, next.play.seat);
+      const play = now.current.next();
+      if (!play) return 'complete';
+      now.current.send(play.column, play.seat);
       return 'played';
     }, 0.16);
     control.current = auto;
