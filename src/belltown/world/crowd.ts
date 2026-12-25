@@ -65,7 +65,7 @@ export function createCrowd(pictures: { hero: THREE.Texture; banks: THREE.Textur
       taken.set(key, k + 1);
       one.face = spotOf(at);
       const stands = !builds && STANDS[place.kind];
-      if (stands) { one.post = beside(at, ...stands[k % stands.length]); if (place.kind === 'garden') one.face = beside(at, stands[k % 2][0] + 0.42, stands[k % 2][1] + 0.36); return; }
+      if (stands) { const back = k >= stands.length ? 0.55 : 0; one.post = beside(at, stands[k % stands.length][0] + back, stands[k % stands.length][1] + back * 0.4); if (place.kind === 'garden') one.face = beside(at, stands[k % 2][0] + 0.42, stands[k % 2][1] + 0.36); return; }
       // Builders spread round the front of the site.
       const a = ((k % 2 ? 1 : -1) * Math.ceil(k / 2) * 0.62 + 0.2), far = at === BELL ? 2.05 : 1.72;
       one.post = beside(at, Math.sin(a) * far, Math.cos(a) * far);
@@ -106,6 +106,7 @@ export function createCrowd(pictures: { hero: THREE.Texture; banks: THREE.Textur
       if (one.steps.length > 7) { const keep = one.steps.findIndex((s, i) => i > 2 && !!s.to && !s.load); one.steps = keep > 0 ? one.steps.slice(-3) : one.steps.slice(-3); one.load = null; }
       const { post: here, face: look } = one, [x, z] = spotOf(lot), kind = place?.kind;
       const strike = (deed: Act['deed'], px = look[0], pz = look[1]) => () => hit(deed, px, pz, good, n);
+      if (deed === 'dance') return;
       if (deed === 'hammer') one.steps.push({ to: here }, { tool: 'hammer', look, hit: strike(deed, x + (here[0] - x) * 0.45, z + (here[1] - z) * 0.45) });
       else if (deed === 'work') one.steps.push({ to: here }, { tool: WORKS_WITH[kind ?? 'garden'] ?? 'hoe', look, hit: strike(deed, here[0] + (look[0] - here[0]) * 0.55, here[1] + (look[1] - here[1]) * 0.55) });
       else if (deed === 'haul') one.steps.push({ to: here }, { load: good }, { to: store(one) }, { load: null, look: STORE_AT, hit: strike(deed, STORE_AT[0], STORE_AT[1]) }, { to: here });

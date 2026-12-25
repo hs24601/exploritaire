@@ -3,14 +3,14 @@
 // near: puts every plan on the best lot. town: scatters plans at random. idle: never picks a plan at all.
 import { powerOf, type Kind } from '../src/belltown/rules/data';
 import { build, draw, newGame, play, plays, type Game } from '../src/belltown/rules/game';
-import { answering, beds, bestLot, canBegin, freeLots, BELL } from '../src/belltown/rules/town';
+import { beds, bestLot, canBegin, hearing, loudness, lotsFor } from '../src/belltown/rules/town';
 import { plan } from '../src/furrow/rules/solver';
 import { noise } from '../src/hollow/rules/table';
 
 const GAMES = Number(process.argv[2] ?? 20), STYLE = (process.argv[3] ?? 'casual') as 'novice' | 'casual' | 'planner', WHERE = process.argv[4] ?? 'near', LOG = process.argv[5] === 'log', LAST = 40;
 function move(game: Game): Game {
   if (WHERE !== 'idle' && !game.town.places.some(p => !p.done)) for (const kind of game.town.offer) {
-    const free = freeLots(game.town), lot = kind === 'tower' ? BELL : WHERE === 'near' ? bestLot(game.town, kind) : free[Math.floor(noise(game.seed, game.rings) * free.length)];
+    const free = lotsFor(game.town, kind), lot = WHERE === 'near' ? bestLot(game.town, kind) : free[Math.floor(noise(game.seed, game.rings) * free.length)];
     if (canBegin(game.town, kind, lot)) return build(game, kind, lot);
   }
   const open = plays(game);
@@ -23,7 +23,7 @@ for (let g = 0; g < GAMES; g++) {
   let game = newGame(500 + g * 7919), line = '', heard = 0, all = 0;
   while (game.town.day <= LAST && !(game.town.sung && game.town.night)) {
     const was = game;
-    if (!game.town.night && game.run) { heard += answering(game.town, powerOf(game.run)); all += game.town.folk.length; }
+    if (!game.town.night && game.run) { const { heard: on } = hearing(game.town, loudness(game.town, powerOf(game.run))); heard += game.town.folk.filter(p => p.at >= 0 && on.has(p.at)).length; all += game.town.folk.length; }
     game = move(game);
     if (game.rings === was.rings) { line += ` [${game.town.places[game.town.places.length - 1].kind}@${game.town.places[game.town.places.length - 1].lot}]`; continue; }
     if (game.run) tiers[powerOf(game.run)]++; else if (was.run) runs.push(was.run);

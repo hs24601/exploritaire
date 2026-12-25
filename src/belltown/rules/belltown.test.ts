@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { plan as pick } from '../../furrow/rules/solver';
 import { checkpoint, restore } from '../save';
-import { COMERS, DAWN, DEEDS, LOTS, MOST, NEIGHBOURS, PLANS, SITES, STORE, SUPPER, TOWER_AT, powerOf, type Kind } from './data';
+import { COMERS, DAWN, DEEDS, FULL, LOTS, MOST, NEIGHBOURS, PLANS, SITES, STORE, SUPPER, TOWER_AT, powerOf, type Kind } from './data';
 import { build, draw, newGame, play, plays, type Game } from './game';
-import { BELL, answering, assign, beds, begin, bestLot, canBegin, comers, costOf, freeLots, hearing, loadOf, loudness, newTown, placeAt, rest, ring, sites, type Place, type Town } from './town';
+import { BELL, answering, assign, beds, begin, bestLot, canBegin, comers, costOf, freeLots, hearing, loadOf, loudness, lotsFor, newTown, placeAt, rest, ring, sites, type Place, type Town } from './town';
 
-const built = (lot: number, kind: Kind): Place => { const { wood, stone, work } = PLANS[kind], need = { wood, stone, work }; return { lot, kind, ...need, need, done: true }; };
+const built = (lot: number, kind: Kind): Place => { const { wood, stone, work } = PLANS[kind], need = { wood, stone, work }; return { lot, kind, level: 1, ...need, need, done: true }; };
 /** A town with these places standing and everyone sent to work in it. */
 const townWith = (places: Place[], more: Partial<Town> = {}): Town => { const town = { ...newTown(3), places, ...more }; assign(town); return town; };
 const lotIn = (circle: number, n = 0) => LOTS.flatMap((lot, i) => (lot.ring === circle ? [i] : []))[n];
@@ -40,14 +40,16 @@ describe('the bell', () => {
   });
   it('moves everyone in earshot once and nobody else, and the count on the page agrees', () => {
     const near = lotIn(1), far = lotIn(3), town = townWith([built(near, 'garden'), built(far, 'woodlot')]);
-    expect(answering(town, 1)).toBe(2);
+    const idle = town.folk.filter(p => p.at < 0).length;
+    expect(answering(town, 1)).toBe(2 + idle);
     const { ring: out } = ring(town, 1, 12);
-    expect(out.acts.map(a => a.lot)).toEqual([near, near]);
-    expect(answering(town, 3)).toBe(4);
+    expect(out.acts.filter(a => a.deed !== 'dance').map(a => a.lot)).toEqual([near, near]);
+    expect(out.acts).toHaveLength(2 + idle);
+    expect(answering(town, 3)).toBe(4 + idle);
   });
   it('gets more done from each person on gold and prism', () => {
     const town = townWith([built(lotIn(1), 'garden')]);
-    expect([1, 2, 3, 4].map(power => ring(town, power, 12).ring.acts.length)).toEqual([1, 2, 3, 4].map(power => 2 * DEEDS[power]));
+    expect([1, 2, 3, 4].map(power => ring(town, power, 12).ring.acts.filter(a => a.deed !== 'dance').length)).toEqual([1, 2, 3, 4].map(power => 2 * DEEDS[power]));
   });
   it('leaves the town it was given alone', () => {
     const town = newTown(9), before = JSON.stringify(town);
@@ -82,6 +84,17 @@ describe('building', () => {
     const lot = lotIn(1), garden = built(lot, 'garden'), alone = townWith([garden]), helped = townWith([garden, built(NEIGHBOURS[lot][0], 'kitchen')]);
     expect(loadOf(helped, garden)).toBe(loadOf(alone, garden) * 2);
   });
+  it('raises a building with the same plan, which stays open meanwhile', () => {
+    const lot = lotIn(1), town = { ...townWith([built(lot, 'cottage'), built(lotIn(2), 'chime')]), offer: ['cottage', 'chime'] as Kind[] };
+    expect(lotsFor(town, 'cottage')).toContain(lot);
+    expect(lotsFor(town, 'chime')).not.toContain(lotIn(2));
+    let next = begin(town, 'cottage', lot);
+    expect(next.places).toHaveLength(2); expect(placeAt(next, lot)).toMatchObject({ level: 2, done: false });
+    expect(beds(next)).toBe(beds(town));
+    for (let i = 0; i < 200 && sites(next).length; i++) next = ring(next, 2, 1).town;
+    expect(beds(next)).toBe(beds(town) + PLANS.cottage.beds!);
+    expect(lotsFor(next, 'cottage')).not.toContain(lot);
+  });
   it('raises the bell when the tower is done, and frees the green for the next', () => {
     const { game } = run(checkpoint('tower', 7), g => g.town.bell > 1, 200);
     expect(game.town.bell).toBe(2);
@@ -115,11 +128,13 @@ describe('the day', () => {
     expect(comers({ ...roomy, places: base.places, today: today(16) })).toBe(beds(base) - base.folk.length);
     expect(comers({ ...roomy, store: { food: SUPPER * 2, wood: 0, stone: 0 }, today: today(16) })).toBe(2);
     expect(comers({ ...roomy, today: today(16, 1) })).toBe(0);
+    // However many beds there are, the valley fills up.
+    expect(beds({ ...roomy, places: LOTS.map((_, i) => ({ ...built(i, 'cottage'), level: 2 })) })).toBe(FULL);
   });
   it('keeps whoever missed supper working at half pace for a day', () => {
     const town = townWith([built(lotIn(1), 'garden')]); town.folk = town.folk.map(p => ({ ...p, hungry: true }));
     let acts = 0, now = town;
-    for (let i = 0; i < 8; i++) { const next = ring(now, 1, 1); acts += next.ring.acts.length; now = next.town; }
+    for (let i = 0; i < 8; i++) { const next = ring(now, 1, 1); acts += next.ring.acts.filter(a => a.deed !== 'dance').length; now = next.town; }
     expect(acts).toBe(8);
   });
 });
@@ -134,7 +149,7 @@ describe('the whole game', () => {
         const { town } = g, { store, folk } = town;
         expect(Math.min(store.food, store.wood, store.stone)).toBeGreaterThanOrEqual(0);
         expect(Math.max(store.food, store.wood, store.stone)).toBeLessThanOrEqual(STORE * town.bell);
-        expect(new Set(town.places.map(p => p.lot)).size).toBe(town.places.length);
+        expect(new Set(town.places.map(p => p.lot)).size).toBe(town.places.length); expect(town.offer.every(kind => lotsFor(town, kind).length > 0)).toBe(true); expect(folk.length).toBeLessThanOrEqual(FULL);
         expect(folk.every(p => p.at === -1 || !!placeAt(town, p.at))).toBe(true);
         return !!town.sung;
       }, 1200);

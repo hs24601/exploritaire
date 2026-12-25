@@ -99,6 +99,46 @@ const lanterns = (): Shape => {
     glass: join(hung.map(([x, y, z], i) => ball(0.1, glow[i % 3], { move: [x, y - 0.14, z], scale: [1, 1.15, 1], foot: 0 }, 1))), lights: [[0, 1.4, 0.4, 5.4]],
   };
 };
+/** What goes up on a building that is raised a level. It stands on the first level, which stays as it was. */
+const raised: Partial<Record<Kind, (n: number) => Shape>> = {
+  // A gabled room over the front door, with a balcony.
+  cottage: n => {
+    const side = n % 2 ? 1 : -1, x = -0.5 * side, floor = 1.22, { walls, posts, top } = house(1.5, 1.12, 1.12, 0.86, pick(['#dfe0cf', '#ecd2bd', CREAM, '#e6cfae'], n), DARK, 0), front = 0.76, set = (g: Piece) => g.rotateY(Math.PI / 2).translate(x, floor, 0), a = windowAt(x, floor + 0.56, front, 0.42), attic = windowAt(x, floor + 1.28, front - 0.02, 0.2);
+    return {
+      tall: 3.6, pieces: [set(walls), set(posts), join([...a.frame, ...attic.frame, ...[-0.3, 0.3].map(d => box(0.16, 0.46, 0.05, pick(DOORS, n + 1), { move: [x + d * 1.08, floor + 0.56, front] }))]), set(join(roof(1.78, 0.92, 0.86, top + 0.68, pick(ROOFS, n)))),
+        join([box(1.24, 0.07, 0.36, OAK, { move: [x, floor + 0.1, front + 0.2] }), box(1.24, 0.05, 0.05, PALE, { move: [x, floor + 0.4, front + 0.36] }), ...Array.from({ length: 7 }, (_, i) => box(0.04, 0.3, 0.04, PALE, { move: [x - 0.58 + i * 0.193, floor + 0.25, front + 0.36] })), ...[-0.5, 0.5].map(d => rod(0.035, 0.035, 0.5, OAK, { turn: [-0.7, 0, 0], move: [x + d, floor - 0.1, front + 0.14] }, 5)), ...flowers([[x - 0.42, floor + 0.44, front + 0.38], [x - 0.14, floor + 0.45, front + 0.38], [x + 0.16, floor + 0.44, front + 0.38], [x + 0.44, floor + 0.45, front + 0.38]], 0.06)])],
+      glass: join([a.pane, attic.pane]), lights: [[x, 2.0, 1.4, 3]],
+    };
+  },
+  // Beans up a long arbour at the back, and sunflowers down the side.
+  garden: n => {
+    const r = stream(n + 300), fruit = pick(['#c0405a', '#e0803a', '#8e5aa8', '#e6c04a'], n), posts = [-1.2, -0.4, 0.4, 1.2];
+    return {
+      tall: 2.4, pieces: [join(posts.flatMap(x => [-1.02, -0.52].map(z => rod(0.035, 0.045, 1.7, OAK, { move: [x, 0.85, z] }, 6)))), join([...posts.map(x => ring(0.25, 0.03, OAK, { turn: [0, Math.PI / 2, 0], move: [x, 1.68, -0.77] }, Math.PI)), ...[-1.02, -0.52].map(z => box(2.5, 0.04, 0.04, PALE, { move: [0, 1.68, z] })), box(2.5, 0.04, 0.04, PALE, { move: [0, 1.93, -0.77] })]),
+        join([...Array.from({ length: 26 }, (_, i) => { const a = r.next() * Math.PI, x = -1.2 + (i % 13) * 0.2; return ball(r.between(0.13, 0.21), r.pick([GREEN, '#6d9a3f', '#4f7d3a']), { move: [x, 1.68 + Math.sin(a) * 0.27, -0.77 + Math.cos(a) * 0.29], scale: [1.15, 0.8, 1] }, 1); }), ...posts.flatMap(x => Array.from({ length: 4 }, (_, i) => ball(0.11, r.pick([GREEN, '#6d9a3f']), { move: [x + r.between(-0.06, 0.06), 0.4 + i * 0.32, (i % 2 ? -1.02 : -0.52) + r.between(-0.05, 0.05)] }, 1))), ...Array.from({ length: 11 }, (_, i) => ball(0.075, fruit, { move: [-1.1 + i * 0.22, 1.52 + r.between(-0.12, 0.1), i % 2 ? -1.06 : -0.48], scale: [1, 1.25, 1] }, 1))]),
+        join([0, 1, 2, 3].flatMap(i => { const z = -0.75 + i * 0.52, high = 1.25 + (i % 2) * 0.22, x = -1.72; return [rod(0.022, 0.028, high, '#5f8a3a', { move: [x, high / 2, z] }, 5), rod(0.19, 0.19, 0.03, '#f2bd3a', { turn: [1.2, 0, 0], move: [x, high, z] }, 12), rod(0.09, 0.09, 0.05, '#6b4326', { turn: [1.2, 0, 0], move: [x, high + 0.004, z + 0.012] }, 10), ball(0.09, GREEN, { move: [x + 0.09, high * 0.45, z], scale: [1.4, 0.3, 0.8] }, 1), ball(0.09, GREEN, { move: [x - 0.09, high * 0.62, z], scale: [1.4, 0.3, 0.8] }, 1)]; }))], lights: [],
+    };
+  },
+  // A tall timber loft over the second stack.
+  woodlot: n => {
+    const r = stream(n + 320), hex = ['#8a5a34', '#9b6a3d', '#7b4d2c'];
+    return {
+      tall: 3, pieces: [join([[0.52, -1.12], [1.62, -1.12], [0.52, -0.06], [1.62, -0.06]].map(([x, z]) => box(0.12, 2.1, 0.12, DARK, { move: [x, 1.05, z] }))), join([...Array.from({ length: 6 }, (_, i) => box(0.2, 0.06, 1.24, i % 2 ? PALE : OAK, { move: [0.56 + i * 0.205, 1.1, -0.59] })), ...[-1.12, -0.06].map(z => box(1.24, 0.1, 0.08, OAK, { move: [1.07, 2.08, z] }))]),
+        join(Array.from({ length: 12 }, (_, i) => box(0.2, 0.09, 1.1, i % 3 ? '#d9b27c' : '#c79a62', { turn: [0, r.between(-0.03, 0.03), 0], move: [0.72 + (i % 4) * 0.23, 1.18 + Math.floor(i / 4) * 0.1, -0.59] }))), join(roof(1.62, 0.92, 0.7, 2.72, hex)).translate(1.07, 0, -0.59),
+        join([...[0, 1, 2, 3, 4].map(i => box(0.34, 0.03, 0.05, PALE, { move: [0.4, 0.22 + i * 0.22, 0.02] })), ...[0.24, 0.56].map(x => rod(0.025, 0.025, 1.2, OAK, { move: [x, 0.58, 0.02] }, 5)), rod(0.03, 0.03, 0.5, OAK, { turn: [Math.PI / 2, 0, 0], move: [1.07, 2.3, 0.2] }, 6), ring(0.09, 0.02, IRON, { turn: [0, Math.PI / 2, 0], move: [1.07, 2.18, 0.38] }), rod(0.01, 0.01, 0.8, ROPE, { move: [1.07, 1.72, 0.38] }, 4)])], lights: [],
+    };
+  },
+  // Dressed stone: a sample arch, and blocks stacked to go.
+  yard: n => {
+    const r = stream(n + 340), hex = ['#c9c2b2', '#b9b4a8', '#d8d1c0', '#a8a69e'], cut = (x: number, y: number, z: number, w = 0.34) => box(w, 0.25, 0.32, r.pick(hex), { turn: [0, r.between(-0.03, 0.03), 0], move: [x, y, z] });
+    return {
+      tall: 2.8, pieces: [join([-1.55, -0.45].flatMap(x => [0, 1, 2].map(i => cut(x, 0.13 + i * 0.26, 1.0)))), join([-1.55, -0.45].flatMap(x => [3, 4].map(i => cut(x, 0.13 + i * 0.26, 1.0)))), join(Array.from({ length: 9 }, (_, i) => { const a = (i + 0.5) / 9 * Math.PI; return box(0.2, 0.3, 0.32, i === 4 ? '#e2d9c5' : r.pick(hex), { turn: [0, 0, a - Math.PI / 2], move: [-1 + Math.cos(a) * 0.55, 1.32 + Math.sin(a) * 0.55, 1.0] }); })),
+        join([0, 1, 2, 3].flatMap(row => Array.from({ length: 4 - row }, (_, i) => cut(0.86 + i * 0.38 + row * 0.19 - 0.3, 0.13 + row * 0.26, -1.25, 0.36)))), join([box(1.7, 0.07, 0.42, OAK, { move: [-1, 2.02, 1.0] }), ...[-1.1, -0.9].map(x => rod(0.06, 0.06, 0.16, x < -1 ? '#b9654a' : '#7fa3a8', { move: [x, 2.13, 1.0] }, 8)), tinted(new THREE.ConeGeometry(0.12, 0.42, 4).rotateZ(-Math.PI / 2).scale(1, 1, 0.12), '#3f7d78', { move: [-0.06, 2.62, 1.0] }), rod(0.02, 0.025, 0.75, DARK, { move: [-0.26, 2.4, 1.0] }, 5)])], lights: [],
+    };
+  },
+};
+export const raisedShape = (kind: Kind, n: number): Shape => raised[kind]!(n);
+
 /** The bell's own frame at each of its three sizes. at: where the bell hangs, and how big it is. */
 export const BELLS: { at: number; size: number; shape: () => Shape }[] = [
   { at: 1.72, size: 0.62, shape: () => ({ tall: 2.4, lights: [[0, 1.4, 0.9, 5]], pieces: [join([-0.62, 0.62].map((x, i) => stone(stream(i + 200), [0.26, 0.16, 0.26]).translate(x, 0.05, 0))), join([-0.62, 0.62].map(x => rod(0.075, 0.1, 2.0, DARK, { move: [x, 1, 0] }))), join([box(1.6, 0.12, 0.14, OAK, { move: [0, 1.98, 0] }), ...[-1, 1].map(s => rod(0.035, 0.035, 0.5, OAK, { turn: [0, 0, s * 0.8], move: [s * 0.44, 1.82, 0] }, 6))]), join(roof(1.8, 0.5, 0.6, 2.4, ROOFS[2]))] }) },

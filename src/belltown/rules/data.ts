@@ -46,6 +46,9 @@ export const GREAT: Plan = { ...PLANS.tower, name: 'Great bell', wood: 220, ston
 /** How many people the town needs before it dreams of a taller bell. */
 export const TOWER_AT = [0, 11, 23] as const;
 export const MOST: Partial<Record<Kind, number>> = { garden: 4, woodlot: 3, yard: 3, kitchen: 2, chime: 2, lanterns: 2 };
+/** These can be raised once: the same plan dropped on one that stands gives it as much again. */
+export const RAISES: Kind[] = ['cottage', 'garden', 'woodlot', 'yard'];
+export const TALLEST = 2;
 /** Each further one of a kind costs this much more, and so does everything as the town fills up. */
 export const DEARER = 0.3;
 export const GROWN = 0.25;
@@ -75,6 +78,8 @@ export const CARD_TIME = 12;
 export const DRAW_TIME = 30;
 /** Newcomers at dawn, by how good the day's best streak was. */
 export const COMERS = [0, 2, 3, 4, 5] as const;
+/** As many as the valley has room for. */
+export const FULL = 40;
 
 /* ---------- The table ---------- */
 export const GRAIN = 0.36;

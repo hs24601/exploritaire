@@ -13,10 +13,10 @@ import { createFlame, createSparks } from '../../furrow3d/engine/sparks';
 import { createTrees } from '../../furrow3d/engine/trees';
 import { createWater } from '../../furrow3d/engine/water';
 import { CENTRE, LOTS, NEIGHBOURS, RING_FAR, type Good, type Kind, type Tile } from '../rules/data';
-import { BELL, freeLots, holds, loudness, placeAt, spotOf, type Place, type Ring, type Town } from '../rules/town';
+import { BELL, holds, lotsFor, loudness, placeAt, spotOf, standing, type Place, type Ring, type Town } from '../rules/town';
 import { STORE_AT, createCrowd, turnOf } from './crowd';
 import { TOWN, WOODS, createBoulders, createPaths } from './place';
-import { BELLS, VARIETY, bellShape, greenShape, shapeOf, storeShapes, type Shape } from './shapes';
+import { BELLS, VARIETY, bellShape, greenShape, raisedShape, shapeOf, storeShapes, type Shape } from './shapes';
 import { createView } from './view';
 
 export interface Pictures { hero: THREE.Texture; banks: THREE.Texture; mochi: THREE.Texture; meadow: THREE.Texture; dirt: THREE.Texture; stone: THREE.Texture }
@@ -79,21 +79,24 @@ export function createStage(canvas: HTMLCanvasElement, pictures: Pictures, level
   }
 
   /* ---------- Everything that has been built, or is being ---------- */
-  interface Stood { place: Place; shape: Shape; root: THREE.Group; parts: { mesh: THREE.Mesh; shown: number; want: number }[]; whole: THREE.Mesh | null; extra: THREE.Object3D[]; heap: THREE.Mesh | null; crops: THREE.Mesh | null; bounce: number; grown: number }
+  interface Stood { place: Place; shapes: Shape[]; root: THREE.Group; parts: { mesh: THREE.Mesh; shown: number; want: number }[]; extra: THREE.Object3D[]; heap: THREE.Mesh | null; crops: THREE.Mesh | null; bounce: number; grown: number }
   const built = new Map<number, Stood>(), shapes = new Map<string, Shape>(), wholes = new Map<string, THREE.BufferGeometry>();
-  const keyOf = (kind: Kind, lot: number, bellNow: number) => `${kind}${kind === 'tower' ? bellNow : lot % (VARIETY[kind] ?? 1)}`;
-  const shapeFor = (kind: Kind, lot: number, bellNow: number) => { const key = keyOf(kind, lot, bellNow); let shape = shapes.get(key); if (!shape) shapes.set(key, shape = shapeOf(kind, lot % (VARIETY[kind] ?? 1), bellNow)); return shape; };
-  const wholeOf = (kind: Kind, lot: number, bellNow: number) => { const key = keyOf(kind, lot, bellNow); let g = wholes.get(key); if (!g) wholes.set(key, g = join(shapeFor(kind, lot, bellNow).pieces)); return g; };
+  const keyOf = (kind: Kind, lot: number, bellNow: number, level: number) => `${kind}${kind === 'tower' ? bellNow : lot % (VARIETY[kind] ?? 1)}-${level}`;
+  /** What one level adds: the building itself, then what goes up on it. */
+  const shapeFor = (kind: Kind, lot: number, bellNow: number, level = 1) => { const key = keyOf(kind, lot, bellNow, level), n = lot % (VARIETY[kind] ?? 1); let shape = shapes.get(key); if (!shape) shapes.set(key, shape = level > 1 ? raisedShape(kind, n) : shapeOf(kind, n, bellNow)); return shape; };
+  const wholeOf = (kind: Kind, lot: number, bellNow: number, level = 1) => { const key = keyOf(kind, lot, bellNow, level); let g = wholes.get(key); if (!g) wholes.set(key, g = join(shapeFor(kind, lot, bellNow, level).pieces)); return g; };
   const stakes = join([...[[-1.25, -1], [1.25, -1], [1.25, 1], [-1.25, 1]].map(([x, z]) => rod(0.035, 0.045, 0.56, '#c79a62', { move: [x, 0.24, z] }, 5)), ...[-1, 1].flatMap(s => [box(2.5, 0.02, 0.02, '#fff3dc', { move: [0, 0.42, s] }), box(0.02, 0.02, 2, '#fff3dc', { move: [s * 1.25, 0.42, 0] })])]);
   const heapShape = join([...[[-0.12, 0.08, 0], [0.12, 0.08, 0], [0, 0.23, 0]].map(([z, y]) => rod(0.08, 0.08, 0.8, '#8a5a34', { turn: [0, 0, Math.PI / 2], move: [-0.3, y, z] }, 7)), box(0.36, 0.22, 0.28, '#bdb6a8', { move: [0.42, 0.11, 0] }), box(0.3, 0.2, 0.26, '#a8a69e', { turn: [0, 0.3, 0], move: [0.44, 0.32, 0.02] })]);
   const scaffold = join([...[[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([x, z]) => rod(0.03, 0.035, 1, '#b98d58', { move: [x, 0.5, z] }, 5)), ...[0.42, 0.86].flatMap(y => [box(2.1, 0.02, 0.22, '#c79a62', { move: [0, y, 1] }), box(0.22, 0.02, 2.1, '#c79a62', { move: [y > 0.5 ? 1 : -1, y, 0] })])]);
   function raise(place: Place, bellNow: number): Stood {
-    const shape = shapeFor(place.kind, place.lot, bellNow), root = new THREE.Group(), [x, z] = spotOf(place.lot);
+    const root = new THREE.Group(), [x, z] = spotOf(place.lot);
     root.position.set(x, height(x, z) + 0.01, z); root.rotation.y = turnOf(place.lot);
-    const stood: Stood = { place, shape, root, parts: [], whole: null, extra: [], heap: null, crops: null, bounce: 0, grown: 1 };
+    const stood: Stood = { place, shapes: [], root, parts: [], extra: [], heap: null, crops: null, bounce: 0, grown: 1 };
+    stand(stood, bellNow);
     if (!place.done) {
+      const shape = shapeFor(place.kind, place.lot, bellNow, place.level);
       stood.parts = shape.pieces.map(g => { const mesh = solid(g); mesh.visible = false; root.add(mesh); return { mesh, shown: 0, want: 0 }; });
-      if (place.kind !== 'tower') stood.extra.push(solid(stakes));
+      if (place.kind !== 'tower' && place.level < 2) stood.extra.push(solid(stakes));
       if (shape.tall > 2.2) { const poles = solid(scaffold), wide = place.kind === 'tower' ? 1.5 : 1.42; poles.scale.set(wide, shape.tall * 0.8, place.kind === 'tower' ? 1.5 : 1.15); stood.extra.push(poles); }
       stood.heap = solid(heapShape); stood.heap.position.set(place.kind === 'tower' ? 2.3 : 1.55, 0, place.kind === 'tower' ? -0.5 : 1.1); stood.heap.rotation.y = 0.5;
       root.add(...stood.extra, stood.heap);
@@ -102,12 +105,15 @@ export function createStage(canvas: HTMLCanvasElement, pictures: Pictures, level
     return stood;
   }
   /** The pieces become one, so a finished town costs little to draw. */
-  function finishOff(stood: Stood, bellNow: number) {
-    const { root, shape, place } = stood;
-    root.clear(); stood.parts = []; stood.extra = []; stood.heap = null;
-    stood.whole = solid(wholeOf(place.kind, place.lot, bellNow)); root.add(stood.whole);
-    if (shape.glass) root.add(new THREE.Mesh(shape.glass, glass.material));
-    if (shape.crops) { stood.crops = solid(shape.crops); root.add(stood.crops); }
+  function stand(stood: Stood, bellNow: number) {
+    const { root, place } = stood;
+    root.clear(); stood.parts = []; stood.extra = []; stood.heap = null; stood.shapes = [];
+    for (let level = 1; level <= standing(place); level++) {
+      const shape = shapeFor(place.kind, place.lot, bellNow, level);
+      stood.shapes.push(shape); root.add(solid(wholeOf(place.kind, place.lot, bellNow, level)));
+      if (shape.glass) root.add(new THREE.Mesh(shape.glass, glass.material));
+      if (shape.crops) { stood.crops = solid(shape.crops); root.add(stood.crops); }
+    }
   }
 
   /* ---------- Light after dark: a pool under every lamp, drawn on the grass ---------- */
@@ -122,7 +128,7 @@ export function createStage(canvas: HTMLCanvasElement, pictures: Pictures, level
   const setLights = () => {
     lit = [{ at: v.copy(flame.position).setY(flame.position.y + 0.7).clone(), reach: 6 }, ...bellLights.map(([x, y, z, reach]) => ({ at: new THREE.Vector3(CENTRE[0] + x, base + y, CENTRE[1] + z), reach }))];
     smokes = [];
-    for (const { place, shape, root } of built.values()) if (place.done) {
+    for (const { shapes, root } of built.values()) for (const shape of shapes) {
       root.updateMatrixWorld();
       for (const [x, y, z, reach] of shape.lights) lit.push({ at: root.localToWorld(new THREE.Vector3(x, y, z)), reach });
       if (shape.smoke) smokes.push(root.localToWorld(new THREE.Vector3(...shape.smoke)));
@@ -152,21 +158,21 @@ export function createStage(canvas: HTMLCanvasElement, pictures: Pictures, level
     planning = kind; over = lot;
     marks.visible = !!kind; ghost.visible = false;
     if (!kind || !town) return;
-    const free = kind === 'tower' ? [BELL] : freeLots(town), m = new THREE.Matrix4(), hue = new THREE.Color();
+    const free = lotsFor(town, kind), m = new THREE.Matrix4(), hue = new THREE.Color();
     free.forEach((n, i) => {
-      const [x, z] = spotOf(n), needs = n === BELL ? 1 : clamp(LOTS[n].ring - town!.bell + 1, 1, 3), near = lot >= 0 && lot !== BELL && kind === 'chime' && NEIGHBOURS[lot].includes(n), scale = n === BELL ? 1.5 : 1;
+      const [x, z] = spotOf(n), needs = n === BELL ? 1 : clamp(LOTS[n].ring - town!.bell + 1, 1, 3), near = lot >= 0 && lot !== BELL && kind === 'chime' && NEIGHBOURS[lot].includes(n), scale = n === BELL ? 1.5 : placeAt(town!, n) ? 1.32 : 1;
       hue.set(LOTHUE[needs]); marks.setMatrixAt(i, m.makeScale(scale, 1, scale).setPosition(x, height(x, z) + 0.14, z)); markHue.setXYZW(i, hue.r, hue.g, hue.b, n === lot ? 1 : near ? 0.5 : 0);
     });
     marks.count = free.length; marks.instanceMatrix.needsUpdate = markHue.needsUpdate = true;
-    if (lot >= 0 && free.includes(lot)) { const [x, z] = spotOf(lot); ghost.geometry = wholeOf(kind, lot, town.bell); ghost.position.set(x, height(x, z) + 0.03, z); ghost.rotation.y = turnOf(lot); ghost.visible = true; }
+    if (lot >= 0 && free.includes(lot)) { const [x, z] = spotOf(lot); ghost.geometry = wholeOf(kind, lot, town.bell, (placeAt(town, lot)?.level ?? 0) + 1); ghost.position.set(x, height(x, z) + 0.03, z); ghost.rotation.y = turnOf(lot); ghost.visible = true; }
   }
-  /** The free lot under a point of the page. */
+  /** Where the plan in hand would go under a point of the page. */
   function lotAt(x: number, y: number): number {
     const at = town && view.ground(x, y);
     if (!at) return -1;
     if (planning === 'tower') return Math.hypot(at.x - CENTRE[0], at.z - CENTRE[1]) < 6 ? BELL : -1;
     let best = -1, gap = 2.6;
-    for (const n of freeLots(town!)) { const [lx, lz] = LOTS[n].at, d = Math.hypot(lx - at.x, lz - at.z); if (d < gap) { gap = d; best = n; } }
+    for (const n of planning ? lotsFor(town!, planning) : []) { const [lx, lz] = LOTS[n].at, d = Math.hypot(lx - at.x, lz - at.z); if (d < gap) { gap = d; best = n; } }
     return best;
   }
 
@@ -203,11 +209,11 @@ export function createStage(canvas: HTMLCanvasElement, pictures: Pictures, level
     town = next;
     const taller = !!before && fresh && next.bell > before.bell;
     if (!fresh && tower !== next.bell || taller) hang(next.bell);
-    for (const [lot, stood] of built) { const now = placeAt(next, lot); if (!now || now.kind !== stood.place.kind || (stood.place.done && !now.done)) { scene.remove(stood.root); built.delete(lot); } }
+    for (const [lot, stood] of built) { const now = placeAt(next, lot); if (!now || now.kind !== stood.place.kind || (stood.place.done && !now.done) || (now.level !== stood.place.level && !(now.done && stood.place.done))) { scene.remove(stood.root); built.delete(lot); } }
     for (const place of next.places) {
       const known = built.get(place.lot), stood = known ?? raise(place, next.bell), was = stood.place.done;
       stood.place = place;
-      if (place.done) { if (!was || !stood.whole) finishOff(stood, next.bell); if (!was && fresh) stood.bounce = 1; }
+      if (place.done) { if (!was || stood.shapes.length < place.level) stand(stood, next.bell); if (!was && fresh) stood.bounce = 1; }
       else {
         const share = place.work / place.need.work, all = place.need.wood + place.need.stone;
         stood.parts.forEach((part, i) => { part.want = share > 0 && share * stood.parts.length >= i ? 1 : 0; if (!fresh) part.shown = part.want; });
@@ -235,7 +241,7 @@ export function createStage(canvas: HTMLCanvasElement, pictures: Pictures, level
       ring.chimes.slice(0, 2).forEach(lot => later(struck.get(lot)!, () => { pulseFrom(spotOf(lot), power, 5.6); const [x, z] = spotOf(lot); sparks.burst('spark', x, height(x, z) + 1.7, z, { n: 7, colours: ['#ffe08a', '#fff6d8'], size: [0.12, 0.24], speed: 0.9, up: 0.8, spread: 0.5, fall: 0.5, life: [0.5, 0.9] }); }));
       const reached = (lot: number) => { const [x, z] = spotOf(lot), straight = Math.hypot(x - CENTRE[0], z - CENTRE[1]); return lot === BELL ? 0.05 : Math.min(LOTS[lot].ring <= ring.reach ? straight / VOICE : 9, ...ring.chimes.map(c => struck.get(c)! + Math.hypot(x - spotOf(c)[0], z - spotOf(c)[1]) / VOICE)); };
       ring.acts.forEach(act => crowd.act(act, reached(act.lot) + 0.04));
-      for (const lot of ring.heard) { const stood = built.get(lot); if (stood?.place.done) later(reached(lot), () => { stood.bounce = Math.max(stood.bounce, 0.4); if (stood.crops && ring.acts.some(a => a.lot === lot && a.deed === 'haul')) stood.grown = 0.35; }); }
+      for (const lot of ring.heard) { const stood = built.get(lot); if (stood?.shapes.length) later(reached(lot), () => { stood.bounce = Math.max(stood.bounce, 0.4); if (stood.crops && ring.acts.some(a => a.lot === lot && a.deed === 'haul')) stood.grown = 0.35; }); }
       if (stepUp) { sparks.burst('spark', CENTRE[0], base + BELLS[tower - 1].at, CENTRE[1], { n: 16 + power * 10, colours: power > 3 ? RAINBOW : [TONES[power], '#ffffff'], size: [0.18, 0.42], speed: 2.8, up: 2.4, spread: 0.3, fall: 2.2, life: [0.7, 1.4] }); view.nudge(); }
       if (power > 2) { const a = Math.random() * 6.28, far = 3 + Math.random() * 9; flowers.plant(CENTRE[0] + Math.sin(a) * far, CENTRE[1] + Math.cos(a) * far, power > 3 ? 6 : 3, 1.3, U.uTime.value + 0.4); }
     }
