@@ -2,7 +2,7 @@
 import { noise } from '../../hollow/rules/table';
 import { BETTER, CARRY, CENTRE, COATS, COMERS, CREW, DAWN, DEARER, DUSK, FAR, FEAT_EACH, FEAT_MOST, FINDS, FORAGE, FULL, GLAD, GOODS, GREAT, GROWN, HOUSES, HUNGRY, KITCHEN, LOAD, LOTS, MASTER, MOST, NAMES, NEIGHBOURS, PATIENCE, PLANS, PULLS, RAISES, SHIFTS, SITES, STORE, SUPPER, TALLEST, TOWER_AT, TRADES, isHouse, type Find, type Good, type House, type Kind, type Love, type Plan, type Tile, type Trade } from './data';
 import { ageOf, befriend, dress, gift, jobOf, keeps, keptBy, morale, practise, skillOf, suits, tasteOf, wanted, type Moment } from './folk';
-import { CALLINGS, type Calling, type PlaceId, type Relic } from './wilds';
+import { ARMS, CALLINGS, type Arm, type Calling, type PlaceId, type Relic } from './wilds';
 import type { Gear, Prize } from './trip';
 
 /** Someone who lives here. at: the lot they work on, or build on; -1 for nothing to do, BELL for the green. */
@@ -98,7 +98,7 @@ export function strengthOf(town: Town, person: Person): number {
 /** The town takes turns: every other villager lines up while the rest are at work. Whoever keeps a house stays there. */
 export const crewOf = (town: Town, no: number) => { const line = home(town).filter(p => !keeps(town, p)), mine = line.filter(p => p.id % 2 === no % 2); return (mine.length ? mine : line).map(p => p.id); };
 /** What the line loads the cards with: how many of them in ten carry each trade, and how much one card of it holds. */
-export interface Load { trade: Trade; share: number; n: number; /** How many of its cards in ten are master cards. */ feats?: number }
+export interface Load { trade: Mark; share: number; n: number; /** How many of its cards in ten are master cards. */ feats?: number }
 export function loadsOf(town: Town, crew: number[]): Load[] {
   const folk = crew.map(id => town.folk[id]);
   return TRADES.flatMap(trade => {
@@ -209,8 +209,11 @@ export function begin(town: Town, kind: Kind, lot: number): Town {
 }
 
 /* ---------- A shift at work ---------- */
-export type Tally = Record<Trade, number>;
-export const none = (): Tally => ({ food: 0, wood: 0, stone: 0, build: 0 });
+/** Everything a card can carry: work for the town, or a hand in a fight. */
+export type Mark = Trade | Arm;
+export const MARKS: Mark[] = [...TRADES, ...ARMS];
+export type Tally = Record<Mark, number>;
+export const none = (): Tally => ({ food: 0, wood: 0, stone: 0, build: 0, sword: 0, shield: 0, heart: 0, flame: 0 });
 /** A shift the bell has rung for: who is on it, what the cards gave them to do, and how many steps are left to do it in. */
 export interface Rung { no: number; crew: number[]; all: Tally; left: Tally; steps: number; /** How many steps it had to begin with. */ whole: number; cards: number; best: number }
 const quiet = (kind: Ring['kind']): Ring => ({ kind, acts: [], opened: [], began: [], came: [], life: [] });

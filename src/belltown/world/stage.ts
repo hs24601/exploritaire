@@ -14,9 +14,12 @@ import { createTrees } from '../../furrow3d/engine/trees';
 import { createWater } from '../../furrow3d/engine/water';
 import { CENTRE, LOTS, NEIGHBOURS, RING_FAR, type Good, type Kind, type Tile } from '../rules/data';
 import { BELL, hears, holds, lotsFor, placeAt, spotOf, standing, type Place, type Ring, type Town } from '../rules/town';
+import type { Beat, Trip } from '../rules/trip';
+import type { Arm } from '../rules/wilds';
 import { STORE_AT, createCrowd, turnOf } from './crowd';
 import { TOWN, WOODS, createBoulders, createPaths } from './place';
 import { BELLS, VARIETY, bellShape, greenShape, raisedShape, shapeOf, storeShapes, type Shape } from './shapes';
+import { createTrail, type Trail } from './trail';
 import { createView } from './view';
 
 export interface Pictures { hero: THREE.Texture; banks: THREE.Texture; mochi: THREE.Texture; meadow: THREE.Texture; dirt: THREE.Texture; stone: THREE.Texture }
@@ -182,6 +185,16 @@ export function createStage(canvas: HTMLCanvasElement, pictures: Pictures, level
     else if (deed === 'fetch') sparks.burst('dust', x, y + 0.15, z, { n: 3, colours: ['#d8c6a0', '#c4ab80'], size: [0.3, 0.55], speed: 0.7, up: 0.4, spread: 0.5, fall: 0.3, life: [0.5, 0.9] });
   });
   scene.add(crowd.group);
+  /* ---------- The road out of town ---------- */
+  // Built the first time anyone sets out.
+  let trail: Trail | null = null, floats: HTMLElement | null = null;
+  const road = () => { if (!trail) { trail = createTrail({ pictures, sky, trees, timber, stonework, lamps, spec, calm }); trail.speak(floats); if (wide > 2) trail.frame(wide, tall, hidden, brow); } return trail; };
+  /** Which of the two is on show. The other one keeps still. */
+  function follow(on: boolean) {
+    if (on === !!trail?.on) return;
+    if (on) { road().enter(true); return; }
+    trail!.enter(false); setGround(TOWN); scene.add(sky.group, ...lamps); lamps.forEach(light => light.color.set('#ffb35c')); view.cut(); opened = 0.25; if (town) sync(town, null);
+  }
 
   let town: Town | null = null, clock = 0, power = 1, glow = 0, reach = 1, last = 0, frame = 0, alive = true, wide = 2, tall = 2, hidden = 0, puff = 0, dream = 0, party = 0, opened = 0, drawn = 0, held = false, size = 6;
   const wave = { on: false, to: 0.3 }, waiting: { t: number; run: () => void }[] = [], later = (t: number, run: () => void) => { waiting.push({ t, run }); };
@@ -285,6 +298,7 @@ export function createStage(canvas: HTMLCanvasElement, pictures: Pictures, level
 
   function update(dt: number) {
     if (!town) return;
+    if (trail?.on) { waiting.length = 0; trail.update(dt, U.uTime.value += dt); return; }
     const time = U.uTime.value += dt, ease = (k: number) => Math.min(1, dt * k);
     for (let i = waiting.length - 1; i >= 0; i--) if ((waiting[i].t -= dt) <= 0) waiting.splice(i, 1)[0].run();
     const want = minuteOf(town);
@@ -354,6 +368,7 @@ export function createStage(canvas: HTMLCanvasElement, pictures: Pictures, level
     if (!town) return;
     renderer.info.reset();
     const { mirror, shade } = pace.now;
+    if (trail?.on) { renderer.shadowMap.needsUpdate = drawn++ % shade === 0; finish.render(trail.scene, trail.camera, trail.tone(), spec.corners && pace.now.corners); return; }
     water.reflect(mirror ? Math.min(2, shade) : 0);
     renderer.shadowMap.needsUpdate = drawn++ % shade === 0;
     finish.render(scene, view.camera, { lift: sky.state.lift * (1 + party * 0.015), focus: view.camera.position.distanceTo(view.focus), dream, warm: glow * 0.5, fade: calm ? 1 : opened }, spec.corners && pace.now.corners);
@@ -362,6 +377,7 @@ export function createStage(canvas: HTMLCanvasElement, pictures: Pictures, level
   /** Words never climb behind the head of the page. */
   let brow = 0;
   function pinAll() {
+    if (trail?.on) { for (const { el } of pins) el.style.visibility = 'hidden'; return; }
     for (const { el, at, up } of pins) {
       v.set(at[0], height(at[0], at[1]) + up, at[1]).project(view.camera);
       let x = (v.x + 1) / 2 * wide;
@@ -376,7 +392,7 @@ export function createStage(canvas: HTMLCanvasElement, pictures: Pictures, level
     const ratio = Math.min(devicePixelRatio || 1, spec.sharp) * pace.now.sharp;
     report.wide = Math.round(w * ratio); report.tall = Math.round(h * ratio);
     renderer.setPixelRatio(ratio); renderer.setSize(w, h, false); finish.resize(report.wide, report.tall);
-    view.size(w, h, covered, brow + 40); sparks.resize(h * ratio, view.camera.fov);
+    view.size(w, h, covered, brow + 40); sparks.resize(h * ratio, view.camera.fov); trail?.frame(w, h, covered, brow);
   }
   /** One frame by hand; tests use this. */
   function step(dt: number) { update(dt); draw(); pinAll(); }
@@ -391,7 +407,12 @@ export function createStage(canvas: HTMLCanvasElement, pictures: Pictures, level
     step(Math.min(0.05, dt));
   }
   return {
-    sync, wind, strike, nod: crowd.nod, resize, step, update, view, scene, plan, lotAt, plain: spec.direct,
+    sync, wind, strike, nod: crowd.nod, resize, step, update, view, scene, plan, lotAt, plain: spec.direct, follow, road,
+    /** What the last beat on the road did, or nothing to set it out as it stands. */
+    travel(trip: Trip, now: Town, beats: Beat[] | null) { const way = road(); if (beats) way.play(trip, now, beats); else way.sync(trip, now); },
+    lift(arm: Arm) { if (town) trail?.nod(arm, town); }, horn() { trail?.horn(); }, pinFoe: (el: HTMLElement, at: number, ours = false) => road().pin(el, at, ours), speak(el: HTMLElement | null) { floats = el; trail?.speak(el); },
+    /** Turning and closing in goes to whichever of the two is on show. */
+    look: { grab(on: boolean) { (trail?.on ? trail.view : view).grab(on); }, drag(dx: number, dy: number) { (trail?.on ? trail.view : view).drag(dx, dy); }, zoom(by: number, x?: number, y?: number) { if (trail?.on) trail.view.zoom(by); else view.zoom(by, x, y); }, home() { (trail?.on ? trail.view : view).home(); } },
     start() { frame = requestAnimationFrame(tick); },
     hold(still: boolean) { held = still; },
     pin(p: Pin) { pins.add(p); pinAll(); return () => { pins.delete(p); }; },

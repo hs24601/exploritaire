@@ -34,6 +34,9 @@ export const sound = {
     note(pitch(step), now, 0.32, 0.09);
     if (flourish) [2, 4, 7].forEach((up, i) => note(pitch(step + up), now + 0.05 * (i + 1), 0.5, 0.06));
   },
+  /** Three notes on a horn: the party is off. */
+  horn() { if (ready()) [[196, 0, 0.3], [262, 0.2, 0.3], [392, 0.4, 0.75]].forEach(([freq, wait, length]) => { note(freq, audio!.currentTime + wait, length, 0.06, 'sawtooth'); note(freq / 2, audio!.currentTime + wait, length, 0.05); }); },
+  strike(hard: boolean) { if (ready()) { note(hard ? 150 : 210, audio!.currentTime, 0.14, 0.07, 'square'); note(hard ? 96 : 340, audio!.currentTime + 0.02, 0.12, 0.05); } },
   draw() { if (ready()) { note(196, audio!.currentTime, 0.16, 0.05, 'sine'); note(147, audio!.currentTime + 0.05, 0.2, 0.05, 'sine'); } },
   hurt() { if (ready()) { note(82, audio!.currentTime, 0.3, 0.16, 'sawtooth'); note(61, audio!.currentTime + 0.04, 0.35, 0.14, 'square'); } },
   build() { if (ready()) [0, 2, 4].forEach((step, i) => note(pitch(step), audio!.currentTime + i * 0.07, 0.3, 0.08)); },

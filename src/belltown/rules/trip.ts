@@ -1,238 +1,244 @@
-// A trip out of town: three villagers, a row of rooms, and the same cards. Pure: no React, no drawing.
+// A trip out of town: a small party, a row of rooms, and the same cards. The party's shift loads them with swords, shields, hearts and flames;
+// when the horn blows, the round is fought with whatever was collected. Pure: no React, no drawing.
 import { noise } from '../../hollow/rules/table';
-import { FULL, GOODS, type Good } from './data';
-import type { Person, Town } from './town';
-import { ARMS, CHARMS, DRAW_BEATS, FILLS, FOES, FOE_HP, FOE_HURT, FOE_XP, GETS_UP, HEART_FILL, KEPT, LEARNS, LEG, METALS, PER_ARM, PER_COAT, PER_LEVEL, REELING, REEL_BEATS, ROLES, SPRING, STAR_LEVELS, STROLL, TASK, WILDS, xpFor, type Art, type Charm, type FoeKind, type Move, type PlaceId, type RoomKind } from './wilds';
+import { FEAT_MOST, FULL, GOODS, LOVED, type Good } from './data';
+import { dressedFor, keeps, keptBy, practise, type Moment } from './folk';
+import { home, someone, type Load, type Person, type Tally, type Town } from './town';
+import { ARMS, CHARMS, FILLS, FOES, FOE_HP, FOE_HURT, FOE_XP, GETS_UP, HOLD, KEPT, KNOWN, LEARNS, METALS, PARTY, PARTY_PULLS, PER_ARM, PER_COAT, PER_LEVEL, PLACES, PROWESS, REELING, REEL_BEATS, ROLES, ROUND, SPRING, STAR_LEVELS, STAY, STEEP, STERN, STROLL, WEAPONS, WILDS, xpFor, type Arm, type Art, type Charm, type FoeKind, type Move, type PlaceId, type RoomKind } from './wilds';
 
-const DEEDS = [0, 1, 1, 2, 3] as const;
 export interface Gear { arm: number; coat: number; charm: Charm | '' }
-export interface Fighter { id: number; hp: number; max: number; guard: number; /** Receipts toward the art. */ filled: number; down: boolean }
-export interface Foe { kind: FoeKind; hp: number; max: number; footing: number; whole: number; beat: number; wait: number; /** Beats until it is up again. */ reeling: number }
-export type Stage = 'walk' | 'fight' | 'task' | 'won' | 'fell';
+export interface Fighter { id: number; hp: number; max: number; down: boolean }
+export interface Foe { kind: FoeKind; hp: number; max: number; beat: number; wait: number; /** Beats until it is up again. */ reeling: number; /** Broken once already: it cannot be broken again until it has landed a move. */ steady: boolean }
+/** walk: on the way to the next room. face: something stands in the way, and waits for the party's shift. fight: the round is being fought. */
+export type Stage = 'walk' | 'face' | 'fight' | 'won' | 'fell';
+export type Pot = Record<Arm, number>;
 export interface Trip {
   place: PlaceId; stars: number; seed: number; rolls: number;
-  room: number; stage: Stage;
-  /** Cards still to go on the way, or on the chest or spring. */
-  left: number;
+  room: number; stage: Stage; rounds: number;
   party: Fighter[]; foes: Foe[];
+  /** What is left of the round's cards, the beats left to spend it in, and the moves that can still be broken. */
+  pot: Pot; beat: number; breaks: number; turn: number;
+  /** Columns the roots will hold when the party next lines up. */
+  binds: number;
   haul: Record<Good, number>;
   /** People found out here who will come home with the party. */
   found: number;
-  gear: Prize[];
-  cards: number;
+  gear: Prize[]; learned: { who: number; level: number; art: string }[];
 }
 export interface Prize { who: number; slot: 'arm' | 'coat' | 'charm'; tier: number; charm: Charm | '' }
-/** What one card or one draw did out there, in order, for the view to play. foe and who are places in the row. */
+/** What one beat did out there, in order, for the view to play. foe and who are places in the row. */
 export type Beat =
-  | { kind: 'hit'; who: number; foe: number; n: number; reel?: boolean; fell?: boolean }
-  | { kind: 'mend' | 'guard' | 'fill'; who: number; to: number; n: number }
-  | { kind: 'art'; who: number; rank: number; foe: number }
+  | { kind: 'hit'; who: number; foe: number; n: number; fell?: boolean }
+  | { kind: 'break' | 'up'; foe: number }
+  | { kind: 'mend' | 'guard'; who: number; to: number; n: number }
+  | { kind: 'art'; who: number; rank: number; name: string }
   | { kind: 'blow'; foe: number; verb: Move['verb']; to: number; n: number; soaked: number; fell?: boolean }
-  | { kind: 'up'; foe: number }
-  | { kind: 'find'; who: number; good: Good; n: number }
-  | { kind: 'arrive'; room: RoomKind } | { kind: 'clear'; room: RoomKind } | { kind: 'level'; who: number; level: number; art: string }
-  | { kind: 'gear'; prize: Prize } | { kind: 'found' } | { kind: 'won' } | { kind: 'fell' };
+  | { kind: 'arrive' | 'clear'; room: RoomKind } | { kind: 'level'; who: number; level: number; art: string }
+  | { kind: 'gear'; prize: Prize } | { kind: 'loot'; good: Good; n: number } | { kind: 'found' } | { kind: 'won' } | { kind: 'fell' };
 
 export const levelOf = (trip: Pick<Trip, 'place' | 'stars'>) => WILDS[trip.place].level + trip.stars * STAR_LEVELS;
-export const roomOf = (trip: Trip): RoomKind => WILDS[trip.place].rooms[trip.room];
+export const roomOf = (trip: Trip): RoomKind | undefined => WILDS[trip.place].rooms[trip.room];
+export const emptyPot = (): Pot => ({ sword: 0, shield: 0, heart: 0, flame: 0 });
 
 /* ---------- People ---------- */
 const grown = (person: Person) => 1 + PER_LEVEL * (person.level - 1);
-/** How hard someone's work lands out here: level and what they carry. */
-export const might = (person: Person) => grown(person) * (1 + PER_ARM * person.gear.arm);
+/** How hard someone's work lands out here: level, what they carry, a love of the road and the armor for it, and the drill yard. */
+export const might = (town: Town, person: Person) => grown(person) * (1 + PER_ARM * person.gear.arm) * (1 + (person.sure && person.love === 'roam' ? LOVED / 2 : 0) + 0.06 * dressedFor(person, 'roam') + 0.08 * keptBy(town, 'drill'));
 export const healthOf = (person: Person) => Math.round(ROLES[person.calling].hp * grown(person) * (1 + PER_COAT * person.gear.coat) * (person.gear.charm === 'heartstone' ? 1.25 : 1));
-export const blockOf = (person: Person) => grown(person) * (1 + PER_COAT * person.gear.coat);
 /** How many steps of the ladder they know. */
 export const knows = (person: Person) => LEARNS.filter(level => person.level >= level).length;
-/** The step a filling art has reached: 0 for none yet. */
-export const ready = (person: Person, filled: number) => FILLS.filter((need, i) => i < knows(person) && filled >= need).length;
 export const artOf = (person: Person, rank: number): Art => ROLES[person.calling].arts[Math.max(0, rank - 1)];
 /** One number for how far along someone is, to set beside a place's level. */
 export const rating = (person: Person) => person.level + (person.gear.arm + person.gear.coat) * 0.5 + (person.gear.charm ? 0.5 : 0);
-export const gearName = ({ slot, tier, charm }: Prize, person: Person) => (slot === 'charm' ? CHARMS[charm as Charm].name : `${METALS[Math.min(6, tier)]} ${slot === 'arm' ? ARMS[person.calling] : 'coat'}${tier > 6 ? ` +${tier - 6}` : ''}`);
+export const gearName = ({ slot, tier, charm }: Prize, person: Person) => (slot === 'charm' ? CHARMS[charm as Charm].name : `${METALS[Math.min(6, tier)]} ${slot === 'arm' ? WEAPONS[person.calling] : 'coat'}${tier > 6 ? ` +${tier - 6}` : ''}`);
 
 /* ---------- Setting out ---------- */
-const roll = (trip: Trip) => noise(trip.seed ^ 0x77a1, trip.rolls++);
-export function setOut(town: Town, place: PlaceId, who: number[], stars: number, seed: number): Trip {
-  const party = who.map((id): Fighter => { const max = healthOf(town.folk[id]); return { id, hp: max, max, guard: 0, filled: 0, down: false }; });
-  return { place, stars, seed, rolls: 0, room: -1, stage: 'walk', left: LEG, party, foes: [], haul: { food: 0, wood: 0, stone: 0 }, found: 0, gear: [], cards: 0 };
+export const partySize = (town: Town) => PARTY + +(keptBy(town, 'guild') > 0);
+/** Places the town knows the way to: each one shows the way to the next, and without a guild hall nobody goes past the second. */
+export const reachable = (town: Town, place: PlaceId) => { const i = PLACES.indexOf(place); return (i < KNOWN || keptBy(town, 'guild') > 0) && (!i || (town.cleared[PLACES[i - 1]] ?? 0) > 0); };
+export const fit = (person: Person) => !person.away && !person.worn;
+export const canGo = (town: Town, who: number[]) => who.length > 0 && who.length <= partySize(town) && new Set(who).size === who.length && who.every(id => town.folk[id] && fit(town.folk[id])) && home(town).length - who.length >= STAY;
+/** Who would step forward: whoever longs for the road, then the most seasoned, and one of each calling if they can. */
+export function volunteers(town: Town): number[] {
+  const eager = (p: Person) => rating(p) + (p.love === 'roam' ? (p.sure ? 3 : 1) : 0) - (keeps(town, p) ? 6 : 0), free = home(town).filter(fit).sort((a, b) => eager(b) - eager(a) || a.id - b.id), size = Math.min(partySize(town), free.length, home(town).length - STAY), picked: Person[] = [];
+  while (picked.length < size) picked.push(free.find(p => !picked.includes(p) && !picked.some(q => q.calling === p.calling)) ?? free.find(p => !picked.includes(p))!);
+  return picked.map(p => p.id).sort((a, b) => ORDER.indexOf(town.folk[a].calling) - ORDER.indexOf(town.folk[b].calling));
 }
+/** Front to back. */
+const ORDER = ['guard', 'blade', 'lamp', 'herb'];
+const roll = (trip: Trip) => noise(trip.seed ^ 0x77a1, trip.rolls++);
+export function setOut(town: Town, place: PlaceId, who: number[], seed: number): Trip {
+  const party = who.map((id): Fighter => { const max = healthOf(town.folk[id]); return { id, hp: max, max, down: false }; });
+  return { place, stars: town.cleared[place] ?? 0, seed, rolls: 0, room: -1, stage: 'walk', rounds: 0, party, foes: [], pot: emptyPot(), beat: 0, breaks: 0, turn: 0, binds: 0, haul: { food: 0, wood: 0, stone: 0 }, found: 0, gear: [], learned: [] };
+}
+/** What the party puts on the cards: each their own mix, all of it as strong as they are. */
+export function partyLoads(town: Town, trip: Trip): Load[] {
+  const folk = trip.party.filter(f => !f.down).map(f => town.folk[f.id]), sum = (arm: Arm, by: (p: Person) => number) => folk.reduce((n, p) => n + (ROLES[p.calling].load[arm] ?? 0) * by(p), 0), all = ARMS.reduce((n, arm) => n + sum(arm, () => 1), 0);
+  const feats = Math.min(FEAT_MOST, PROWESS * folk.filter(p => knows(p) > 1).length);
+  return ARMS.flatMap(arm => { const load = sum(arm, () => 1); return load > 0 ? [{ trade: arm, share: load / all, n: HOLD * sum(arm, p => might(town, p)) / load * trip.party.length / PARTY, feats }] : []; });
+}
+export const partyPulls = (town: Town) => PARTY_PULLS + +town.found.includes('rope');
+
+/* ---------- What stands in the way ---------- */
 function meet(trip: Trip, room: RoomKind): Foe[] {
-  const { foes, boss } = WILDS[trip.place], level = levelOf(trip), hard = 1 + FOE_HP * (level - 1);
-  const one = (kind: FoeKind, size = 1): Foe => { const def = FOES[kind], hp = Math.round(def.hp * size * hard); return { kind, hp, max: hp, footing: def.footing, whole: def.footing, beat: 0, wait: def.moves[0].in + 1, reeling: 0 }; };
+  const { foes, boss, rooms } = WILDS[trip.place], hard = (1 + FOE_HP * (levelOf(trip) - 1)) ** STEEP;
+  const one = (kind: FoeKind, size = 1): Foe => { const def = FOES[kind], hp = Math.round(def.hp * size * hard); return { kind, hp, max: hp, beat: 0, wait: def.moves[0].in + 1, reeling: 0, steady: false }; };
   const any = () => foes[Math.floor(roll(trip) * foes.length)];
   if (room === 'boss') return [one(boss)];
-  if (room === 'brute') return [one(foes[0], 1.7), one(any(), 0.8)];
+  if (room === 'brute') return [one(foes[0], 1.8), one(any(), 0.8)];
   // The first fight of a trip is always the place's own common sort.
-  const pair = [one(trip.room ? any() : foes[0]), one(any())];
-  if (room === 'lost') pair.length = 2; else if (trip.room > 1 && roll(trip) < 0.5) pair.push(one(foes[1], 0.6));
+  const row = [one(trip.room ? any() : foes[0]), one(any())];
+  if (rooms.slice(0, trip.room).some(kind => kind === 'fight' || kind === 'brute')) row.push(one(foes[1], 0.6));
   // They do not all land at once.
-  pair.forEach((foe, i) => { foe.wait += i * 2; });
-  return pair;
+  row.forEach((foe, i) => { foe.wait += i * 2; });
+  return row;
 }
 export const moveOf = (foe: Foe): Move => { const { moves } = FOES[foe.kind]; return moves[foe.beat % moves.length]; };
+const weight = (trip: Trip, { verb, n }: Move) => (verb === 'strike' || verb === 'slam' ? Math.round(n * (1 + FOE_HURT * (levelOf(trip) - 1)) ** STERN) : n);
 /** What the next blow will do before anyone's guard. */
-export const blowOf = (trip: Trip, foe: Foe) => { const { verb, n } = moveOf(foe); return verb === 'strike' || verb === 'slam' ? Math.round(n * (1 + FOE_HURT * (levelOf(trip) - 1))) : n; };
-export const standingFoes = (trip: Trip) => trip.foes.flatMap((foe, i) => (foe.hp > 0 ? [i] : []));
+export const blowOf = (trip: Trip, foe: Foe) => weight(trip, moveOf(foe));
+export const standing = (trip: Trip) => trip.foes.flatMap((foe, i) => (foe.hp > 0 ? [i] : []));
+/** What the party is up against: the health to get through, and the blows that would land in a whole round if nobody did a thing about them. */
+export function threat(trip: Trip): { hp: number; hurt: number } {
+  const up = trip.party.filter(f => !f.down).length;
+  let hurt = 0;
+  for (const foe of trip.foes) if (foe.hp > 0) { const { moves } = FOES[foe.kind]; for (let at = foe.reeling + foe.wait, beat = foe.beat; at <= ROUND; beat++, at += moves[beat % moves.length].in) { const move = moves[beat % moves.length]; hurt += move.verb === 'slam' ? weight(trip, move) * up : move.verb === 'strike' ? weight(trip, move) : 0; } }
+  return { hp: trip.foes.reduce((n, foe) => n + foe.hp, 0), hurt };
+}
 
-/* ---------- One card, one draw ---------- */
-export interface Out { trip: Trip; town: Town; beats: Beat[]; /** Columns the roots take hold of. */ bind: number }
+/* ---------- The road, a beat at a time ---------- */
+export interface Out { trip: Trip; town: Town; beats: Beat[] }
 interface Now extends Out { by(id: number): Person }
 const open = (trip: Trip, town: Town): Now => {
-  const folk = town.folk.map(p => ({ ...p, gear: { ...p.gear } })), next = { ...town, folk, store: { ...town.store } };
-  return { trip: { ...trip, party: trip.party.map(f => ({ ...f })), foes: trip.foes.map(f => ({ ...f })), haul: { ...trip.haul }, gear: [...trip.gear] }, town: next, beats: [], bind: 0, by: id => folk[id] };
+  const folk = town.folk.map(p => ({ ...p, gear: { ...p.gear } }));
+  return { trip: { ...trip, party: trip.party.map(f => ({ ...f })), foes: trip.foes.map(f => ({ ...f })), haul: { ...trip.haul }, gear: [...trip.gear], learned: [...trip.learned], pot: { ...trip.pot } }, town: { ...town, folk }, beats: [], by: id => folk[id] };
 };
-const close = ({ trip, town, beats, bind }: Now): Out => ({ trip, town, beats, bind });
-
-/** seat 0 is the sword: they fight. seat 1 is the heart: they mend and guard. Every art fills either way. */
-export function advance(trip: Trip, town: Town, power: number, seat: number): Out {
-  const now = open(trip, town), deeds = DEEDS[power];
-  now.trip.cards++;
-  if (now.trip.stage === 'walk') stroll(now, deeds);
-  else if (now.trip.stage === 'task') task(now, deeds);
-  else if (now.trip.stage === 'fight') { fight(now, deeds, seat); if (now.trip.stage === 'fight') pass(now, 1); }
-  return close(now);
+/** The horn blows: everything the party's shift collected goes into one round. Flames that were left over still burn. */
+export function sound(trip: Trip, town: Town, got: Tally, breaks: number): Trip {
+  const charms = trip.party.map(f => town.folk[f.id].gear.charm), pot = emptyPot();
+  for (const arm of ARMS) pot[arm] = got[arm] + (arm === 'flame' ? trip.pot.flame + 4 * +charms.includes('glowcap') : arm === 'shield' ? 6 * +charms.includes('acorn') : arm === 'heart' ? 6 * +charms.includes('pearl') : 0);
+  return { ...trip, stage: 'fight', beat: ROUND, pot, breaks: trip.breaks + breaks, rounds: trip.rounds + 1, binds: 0 };
 }
-export function lull(trip: Trip, town: Town): Out {
+export const moving = (trip: Trip) => trip.stage === 'walk' || trip.stage === 'fight';
+/** One beat: a stretch of road, or a moment of the fight. */
+export function march(trip: Trip, town: Town): Out {
   const now = open(trip, town);
-  if (now.trip.stage === 'fight') pass(now, DRAW_BEATS);
-  return close(now);
+  if (now.trip.stage === 'walk') walk(now); else if (now.trip.stage === 'fight') fight(now);
+  return { trip: now.trip, town: now.town, beats: now.beats };
 }
-
-function stroll(now: Now, deeds: number) {
-  const { trip, beats } = now, { finds } = WILDS[trip.place];
-  trip.party.forEach((f, i) => {
-    const n = Math.min(f.max - f.hp, Math.round(f.max * STROLL * deeds));
-    if (n > 0) { f.hp += n; beats.push({ kind: 'mend', who: i, to: i, n }); }
-    const good = (trip.cards + i) % 3 ? finds : GOODS[Math.floor(roll(trip) * 3)];
-    trip.haul[good] += deeds; beats.push({ kind: 'find', who: i, good, n: deeds });
-  });
-  if (--trip.left > 0) return;
-  trip.room++;
-  const room = roomOf(trip);
+function walk(now: Now) {
+  const { trip, town, beats } = now, room = WILDS[trip.place].rooms[++trip.room], level = levelOf(trip);
+  if (trip.room) rest(now, STROLL + 0.08 * keptBy(town, 'clinic'));
   beats.push({ kind: 'arrive', room });
-  if (room === 'chest' || room === 'spring') { trip.stage = 'task'; trip.left = TASK; return; }
-  trip.stage = 'fight'; trip.foes = meet(trip, room);
-  for (const f of trip.party) { const { charm } = now.by(f.id).gear; f.guard = charm === 'acorn' ? Math.round(5 * blockOf(now.by(f.id))) : 0; f.filled = charm === 'glowcap' ? Math.max(f.filled, 2) : f.filled; }
+  if (room === 'fight' || room === 'brute' || room === 'boss') { trip.stage = 'face'; trip.foes = meet(trip, room); return; }
+  if (room === 'spring') rest(now, SPRING);
+  if (room === 'chest') { prize(now, false); loot(now, WILDS[trip.place].finds, 12 + level * 2); }
+  if (room === 'lost' && town.folk.length + trip.found < FULL) { trip.found++; beats.push({ kind: 'found' }); }
 }
-function task(now: Now, deeds: number) {
-  const { trip, beats } = now;
-  if (roomOf(trip) === 'spring') trip.party.forEach((f, i) => { const n = Math.min(f.max - f.hp, Math.round(f.max * SPRING * deeds)); if (n > 0) { f.hp += n; beats.push({ kind: 'mend', who: i, to: i, n }); } });
-  trip.left -= deeds;
-  if (trip.left <= 0) clear(now);
-}
+const rest = (now: Now, share: number) => now.trip.party.forEach((f, i) => mend(now, i, i, f.max * share));
+function loot({ trip, beats }: Now, good: Good, n: number) { if (n > 0) { trip.haul[good] += n; beats.push({ kind: 'loot', good, n }); } }
 
-function fight(now: Now, deeds: number, seat: number) {
-  const { trip, beats } = now;
-  const up = () => trip.party.flatMap((f, i) => (f.down ? [] : [i]));
-  // An art that is as full as its owner can make it goes off by itself.
-  for (const i of up()) { const f = trip.party[i], person = now.by(f.id), best = knows(person); if (f.filled >= FILLS[best - 1] && worthIt(now, i, best)) use(now, i, best, front(trip)); }
-  for (let turn = 0; turn < deeds; turn++) for (const i of up()) {
-    if (!standingFoes(trip).length) break;
-    const f = trip.party[i], person = now.by(f.id), role = ROLES[person.calling], k = might(person);
-    if (person.gear.charm === 'pearl' && !turn) mend(now, i, i, 1 + Math.floor(person.level / 4));
-    if (seat === 0) hurt(now, i, front(trip), role.hit * k, role.shake);
-    else if (role.mend) mend(now, i, worst(trip), role.mend * k);
-    else if (role.block > 1) up().forEach(j => guard(now, i, j, role.block * blockOf(person)));
-    else { guard(now, i, i, Math.max(1, role.block) * blockOf(person)); }
+function fight(now: Now) {
+  const { trip, beats } = now, { pot } = trip, up = () => trip.party.flatMap((f, i) => (f.down ? [] : [i])), left = trip.beat--;
+  // A move that is about to land is broken first.
+  const soon = standing(trip).filter(i => trip.foes[i].wait <= 1 && !trip.foes[i].reeling && !trip.foes[i].steady && moveOf(trip.foes[i]).verb !== 'sap').sort((a, b) => blowOf(trip, trip.foes[b]) - blowOf(trip, trip.foes[a]))[0];
+  if (trip.breaks && soon !== undefined) { trip.breaks--; crack(now, soon); }
+  // Swords, spread over the beats that are left; the blades take turns.
+  const cut = Math.ceil(pot.sword / Math.max(1, left - 2)), hands = up().filter(i => (ROLES[now.by(trip.party[i].id).calling].load.sword ?? 0) > 0.3);
+  if (cut > 0 && standing(trip).length) { pot.sword -= cut; hurt(now, (hands.length ? hands : up())[left % (hands.length || up().length)], standing(trip)[0], cut); }
+  // Flames: whoever is next has their art ready as soon as there is enough to burn.
+  if (left % 2 === 0 && standing(trip).length) for (let k = 0; k < trip.party.length; k++) {
+    const i = (trip.turn + k) % trip.party.length, person = now.by(trip.party[i].id);
+    let rank = knows(person); while (rank && FILLS[rank - 1] > pot.flame) rank--;
+    if (trip.party[i].down || !rank || !worth(trip, artOf(person, rank))) continue;
+    pot.flame -= FILLS[rank - 1]; trip.turn = i + 1; use(now, i, rank); break;
   }
-  for (const i of up()) { const f = trip.party[i], person = now.by(f.id); f.filled = Math.min(FILLS[knows(person) - 1], f.filled + (seat === 1 && !ROLES[person.calling].mend && !(ROLES[person.calling].block > 1) ? HEART_FILL : 1)); }
-  if (!standingFoes(trip).length) clear(now);
+  // Hearts go to whoever needs them, as they need them.
+  if (pot.heart > 0) { const i = worst(trip), f = trip.party[i], n = Math.min(pot.heart, f.max - f.hp, Math.ceil(f.max * 0.3)); if (!f.down && f.hp < f.max * 0.75 && n > 0) { pot.heart -= n; mend(now, up().find(j => now.by(trip.party[j].id).calling === 'herb') ?? i, i, n); } }
+  if (standing(trip).length) foes(now);
+  if (trip.stage !== 'fight') return;
+  if (!standing(trip).length) { clear(now); return; }
+  // Out of cards with something still standing: the party holds its ground until it lines up again.
+  if (!trip.beat) { trip.stage = 'face'; pot.sword = pot.shield = pot.heart = 0; trip.breaks = 0; }
+  void beats;
 }
-/** Nobody wastes a balm on the well, or braces against nothing. */
-function worthIt({ trip, by }: Now, i: number, rank: number) {
-  const art = artOf(by(trip.party[i].id), rank);
-  if (art.mend) return trip.party.some(f => f.down && !!art.wake) || trip.party.some(f => !f.down && f.hp < f.max * 0.62);
-  if (art.block) return standingFoes(trip).some(n => trip.foes[n].wait <= 3 && !trip.foes[n].reeling);
-  return true;
+/** Nobody wastes a balm on the well. */
+function worth(trip: Trip, art: Art) {
+  if (art.wake && trip.party.some(f => f.down)) return true;
+  if (art.mend) return trip.party.some(f => !f.down && f.hp < f.max * 0.65);
+  return !art.block || trip.pot.shield < threat(trip).hurt;
 }
-const front = (trip: Trip) => standingFoes(trip)[0] ?? 0;
 const worst = (trip: Trip) => trip.party.reduce((best, f, i) => (!f.down && (trip.party[best].down || f.hp / f.max < trip.party[best].hp / trip.party[best].max) ? i : best), 0);
-function mend(now: Now, who: number, to: number, amount: number) { const f = now.trip.party[to], n = Math.min(f.max - f.hp, Math.max(1, Math.round(amount))); if (f.down) return; f.hp += n; now.beats.push({ kind: 'mend', who, to, n }); }
-function guard(now: Now, who: number, to: number, amount: number) { const f = now.trip.party[to], n = Math.max(0, Math.min(Math.round(f.max * 0.5) - f.guard, Math.max(1, Math.round(amount)))); f.guard += n; now.beats.push({ kind: 'guard', who, to, n }); }
-function hurt(now: Now, who: number, at: number, amount: number, shake: number) {
+function mend(now: Now, who: number, to: number, amount: number) { const f = now.trip.party[to], n = f.down ? 0 : Math.min(f.max - f.hp, Math.max(1, Math.round(amount))); if (n > 0) { f.hp += n; now.beats.push({ kind: 'mend', who, to, n }); } }
+function crack(now: Now, at: number) { const foe = now.trip.foes[at]; foe.reeling = REEL_BEATS; foe.steady = true; now.beats.push({ kind: 'break', foe: at }); }
+function hurt(now: Now, who: number, at: number, amount: number) {
   const foe = now.trip.foes[at];
   if (!foe || foe.hp <= 0) return;
-  const n = Math.max(1, Math.round(amount * (foe.reeling ? REELING : 1)));
+  const n = Math.max(1, Math.round(amount * (foe.reeling ? REELING : 1))), over = n - foe.hp;
   foe.hp = Math.max(0, foe.hp - n);
-  let reel = false;
-  if (!foe.reeling && foe.hp > 0) { foe.footing -= shake; if (foe.footing <= 0) { reel = true; foe.reeling = REEL_BEATS; foe.footing = foe.whole; } }
-  now.beats.push({ kind: 'hit', who, foe: at, n, reel, fell: foe.hp === 0 });
+  now.beats.push({ kind: 'hit', who, foe: at, n, fell: foe.hp === 0 });
+  // A blow that fells one carries on into the next.
+  if (over > 0 && standing(now.trip).length) hurt(now, who, standing(now.trip)[0], over / (foe.reeling ? REELING : 1));
 }
-function use(now: Now, who: number, rank: number, at: number) {
-  const { trip, beats } = now, f = trip.party[who], person = now.by(f.id), art = artOf(person, rank), k = might(person) * (person.gear.charm === 'ember' ? 1.34 : 1), all = !!art.all;
-  f.filled = 0;
-  beats.push({ kind: 'art', who, rank, foe: at });
+function use(now: Now, who: number, rank: number) {
+  const { trip, beats, town } = now, person = now.by(trip.party[who].id), art = artOf(person, rank), k = might(town, person) * (person.gear.charm === 'ember' ? 1.34 : 1), all = !!art.all;
+  beats.push({ kind: 'art', who, rank, name: art.name });
   if (art.wake) trip.party.forEach(g => { if (g.down) { g.down = false; g.hp = 1; } });
-  if (art.mend) trip.party.forEach((g, i) => { if (all || i === worst(trip)) mend(now, who, i, art.mend! * k); });
-  if (art.block) trip.party.forEach((g, i) => { if (!g.down) guard(now, who, i, art.block! * blockOf(person)); });
-  if (art.hurt) (all ? standingFoes(trip) : [at]).forEach(n => hurt(now, who, n, art.hurt! * k, art.shake ?? 1));
+  if (art.mend) trip.party.forEach((_, i) => { if (all || i === worst(trip)) mend(now, who, i, art.mend! * k); });
+  if (art.block) { const n = Math.round(art.block * k); trip.pot.shield += n; beats.push({ kind: 'guard', who, to: -1, n }); }
+  if (art.brk && standing(trip).length) { const at = standing(trip).filter(i => !trip.foes[i].reeling && !trip.foes[i].steady).sort((a, b) => trip.foes[a].wait - trip.foes[b].wait)[0]; if (at !== undefined) crack(now, at); }
+  if (art.hurt) (all ? standing(trip) : standing(trip).slice(0, 1)).forEach(n => hurt(now, who, n, art.hurt! * k));
 }
-/** Let someone use their art now, on this foe if it wants one. It costs no card. */
-export function cast(trip: Trip, town: Town, who: number, at?: number): Out | null {
-  const f = trip.party[who], person = f && town.folk[f.id];
-  if (!f || f.down || trip.stage !== 'fight') return null;
-  const rank = ready(person, f.filled);
-  if (!rank) return null;
-  const now = open(trip, town);
-  use(now, who, rank, at !== undefined && trip.foes[at]?.hp > 0 ? at : front(trip));
-  if (!standingFoes(now.trip).length) clear(now);
-  return close(now);
-}
-
-/** Time goes by. Each foe counts down on its own, and one off its feet spends the time getting up. */
-function pass(now: Now, beats: number) {
+/** Each foe counts down on its own, and one off its feet spends the time getting up. */
+function foes(now: Now) {
   const { trip } = now;
-  for (let b = 0; b < beats && trip.stage === 'fight'; b++) trip.foes.forEach((foe, at) => {
+  trip.foes.forEach((foe, at) => {
     if (foe.hp <= 0 || trip.stage !== 'fight') return;
     if (foe.reeling) { if (!--foe.reeling) { foe.beat++; foe.wait = moveOf(foe).in; now.beats.push({ kind: 'up', foe: at }); } return; }
     if (--foe.wait > 0) return;
     blow(now, foe, at);
-    foe.beat++; foe.wait = moveOf(foe).in;
+    foe.beat++; foe.wait = moveOf(foe).in; foe.steady = false;
   });
 }
 function blow(now: Now, foe: Foe, at: number) {
   const { trip, beats } = now, { verb } = moveOf(foe), n = blowOf(trip, foe), up = trip.party.flatMap((f, i) => (f.down ? [] : [i]));
-  if (verb === 'bind') { now.bind += n; beats.push({ kind: 'blow', foe: at, verb, to: -1, n, soaked: 0 }); return; }
+  if (verb === 'bind') { trip.binds = Math.min(3, trip.binds + n); beats.push({ kind: 'blow', foe: at, verb, to: -1, n, soaked: 0 }); return; }
+  if (verb === 'sap') { const lost = Math.min(trip.pot.flame, n); trip.pot.flame -= lost; beats.push({ kind: 'blow', foe: at, verb, to: -1, n: lost, soaked: 0 }); return; }
   // A strike goes to the shield if one is standing, otherwise to whoever is in front.
-  const to = verb === 'strike' ? [up.find(i => now.by(trip.party[i].id).calling === 'guard') ?? up[0]] : up;
-  for (const i of to) {
-    const f = trip.party[i];
-    if (verb === 'sap') { f.filled = Math.max(0, f.filled - n); beats.push({ kind: 'blow', foe: at, verb, to: i, n, soaked: 0 }); continue; }
-    const soaked = Math.min(f.guard, n), lost = Math.min(f.hp, n - soaked);
-    f.guard -= soaked; f.hp -= lost; f.down = f.hp <= 0;
-    if (f.down) f.filled = 0;
+  for (const i of verb === 'strike' ? [up.find(i => now.by(trip.party[i].id).calling === 'guard') ?? up[0]] : up) {
+    const f = trip.party[i], soaked = Math.min(trip.pot.shield, n), lost = Math.min(f.hp, n - soaked);
+    trip.pot.shield -= soaked; f.hp -= lost; f.down = f.hp <= 0;
     beats.push({ kind: 'blow', foe: at, verb, to: i, n: lost, soaked, fell: f.down });
   }
   if (trip.party.every(f => f.down)) { trip.stage = 'fell'; beats.push({ kind: 'fell' }); }
 }
 
-/** The room is quiet: everyone gets up, learns something, and picks up what is there. */
+/** The room is quiet: everyone gets up, learns something, and picks up what is there. What was left of the cards is not wasted: it goes into the sacks. */
 function clear(now: Now) {
-  const { trip, beats, town } = now, room = roomOf(trip), level = levelOf(trip), fought = trip.foes.length > 0;
+  const { trip, beats } = now, room = roomOf(trip)!, level = levelOf(trip), { finds } = WILDS[trip.place], { pot } = trip;
   beats.push({ kind: 'clear', room });
-  trip.party.forEach(f => { f.guard = 0; if (f.down) { f.down = false; f.hp = Math.max(1, Math.round(f.max * GETS_UP)); } });
-  if (fought) learn(now, FOE_XP * (room === 'boss' ? 4 : room === 'brute' ? 2.4 : trip.foes.length) * (1 + 0.42 * (level - 1)));
-  trip.foes = [];
-  if (room === 'chest') { prize(now, false); trip.haul[WILDS[trip.place].finds] += 8 + level; }
-  if (room === 'lost' && town.folk.length + trip.found < FULL) { trip.found++; beats.push({ kind: 'found' }); }
-  if (room !== 'boss') { trip.stage = 'walk'; trip.left = LEG; return; }
+  trip.party.forEach(f => { if (f.down) { f.down = false; f.hp = Math.max(1, Math.round(f.max * GETS_UP)); } });
+  trip.party.forEach((f, i) => { const n = Math.min(pot.heart, f.max - f.hp); if (n > 0) { pot.heart -= n; mend(now, i, i, n); } });
+  learn(now, FOE_XP * (room === 'boss' ? 4 : room === 'brute' ? 2.6 : trip.foes.length) * (1 + 0.42 * (level - 1)));
+  loot(now, finds, 6 + level + Math.min(20 + level * 2, Math.floor((pot.sword + pot.shield) / 4)));
+  trip.foes = []; trip.beat = trip.breaks = trip.binds = 0; pot.sword = pot.shield = pot.heart = 0;
+  if (room !== 'boss') { trip.stage = 'walk'; return; }
   prize(now, false); prize(now, true);
-  for (const good of GOODS) trip.haul[good] += 10 + level;
+  for (const good of GOODS) loot(now, good, 14 + level * 2);
   trip.stage = 'won'; beats.push({ kind: 'won' });
 }
 function learn(now: Now, xp: number) {
   now.trip.party.forEach((f, i) => {
-    const person = now.by(f.id), knew = knows(person);
+    const person = now.by(f.id), knew = knows(person), was = person.level;
     person.xp += Math.round(xp);
-    while (person.xp >= xpFor(person.level)) { person.xp -= xpFor(person.level); person.level++; now.beats.push({ kind: 'level', who: i, level: person.level, art: '' }); }
-    if (knows(person) > knew) { const last = now.beats[now.beats.length - 1]; if (last.kind === 'level') last.art = artOf(person, knows(person)).name; }
+    while (person.xp >= xpFor(person.level)) { person.xp -= xpFor(person.level); person.level++; }
+    if (person.level > was) { const art = knows(person) > knew ? artOf(person, knows(person)).name : ''; now.trip.learned.push({ who: f.id, level: person.level, art }); now.beats.push({ kind: 'level', who: i, level: person.level, art }); }
     refit(f, person);
   });
 }
 /** Stronger or better dressed: the gain counts at once. */
 function refit(f: Fighter, person: Person) { const max = healthOf(person); f.hp += Math.max(0, max - f.max); f.max = max; }
-export const tierAt = (level: number) => 1 + Math.floor(level / 2.6);
+export const tierAt = (level: number) => 1 + Math.floor(level / 3.2);
 /** Whoever gains most from it puts it on. */
 function prize(now: Now, charm: boolean) {
   const { trip } = now, folk = trip.party.map(f => now.by(f.id));
@@ -243,11 +249,23 @@ function prize(now: Now, charm: boolean) {
     const got: Prize = { who: folk[bare].id, slot: 'charm', tier: 0, charm: mine };
     trip.gear.push(got); now.beats.push({ kind: 'gear', prize: got }); return;
   }
-  const tier = tierAt(levelOf(trip)) + +(roll(trip) < 0.25), slots = folk.flatMap((p, i) => (['arm', 'coat'] as const).map(slot => ({ i, slot, gain: tier - p.gear[slot] + roll(trip) * 0.6 }))).sort((a, b) => b.gain - a.gain), best = slots[0];
-  if (best.gain < 1) { trip.haul.stone += 10; return; }
+  const tier = tierAt(levelOf(trip)) + +(roll(trip) < 0.25), best = folk.flatMap((p, i) => (['arm', 'coat'] as const).map(slot => ({ i, slot, gain: tier - p.gear[slot] + roll(trip) * 0.6 }))).sort((a, b) => b.gain - a.gain)[0];
+  if (best.gain < 1) { loot(now, 'stone', 10); return; }
   folk[best.i].gear[best.slot] = tier; refit(trip.party[best.i], folk[best.i]);
   const got: Prize = { who: folk[best.i].id, slot: best.slot, tier, charm: '' };
   trip.gear.push(got); now.beats.push({ kind: 'gear', prize: got });
 }
-/** What reaches the town: everything, or half if they had to run for it. */
-export const carried = (trip: Trip): Record<Good, number> => { const share = trip.stage === 'fell' || trip.stage === 'fight' ? KEPT : 1; return Object.fromEntries(GOODS.map(good => [good, Math.floor(trip.haul[good] * share)])) as Record<Good, number>; };
+
+/* ---------- Coming home ---------- */
+/** What there is to tell when the party walks in at the gate. */
+export interface Tale { place: PlaceId; stars: number; won: boolean; fell: boolean; party: number[]; haul: Record<Good, number>; found: number[]; gear: Prize[]; learned: Trip['learned']; relic: boolean; loves: number[] }
+/** Everything reaches the town, or half if they had to run for it. */
+export function comeHome(trip: Trip, old: Town): { town: Town; tale: Tale } {
+  const { place, party, gear, learned } = trip, won = trip.stage === 'won', fell = trip.stage === 'fell', life: Moment[] = [], ids = party.map(f => f.id), first = won && !old.relics.includes(place);
+  const town: Town = { ...old, store: { ...old.store }, trips: old.trips + 1, relics: first ? [...old.relics, place] : old.relics, cleared: won ? { ...old.cleared, [place]: (old.cleared[place] ?? 0) + 1 } : old.cleared, folk: old.folk.map(p => (ids.includes(p.id) ? { ...p, away: false, worn: fell } : p)) };
+  for (const id of ids) practise(town, town.folk[id], 'roam', life);
+  // What they carry home is never turned away, full store or not.
+  const haul = Object.fromEntries(GOODS.map(good => { const n = Math.floor(trip.haul[good] * (fell ? KEPT : 1)); town.store[good] += n; return [good, n]; })) as Record<Good, number>;
+  const found = Array.from({ length: trip.found }, () => { const one = someone(town, town.folk.length); town.folk.push(one); return one.id; });
+  return { town, tale: { place, stars: trip.stars, won, fell, party: ids, haul, found, gear, learned, relic: first, loves: life.filter(m => m.kind === 'love').map(m => m.who) } };
+}

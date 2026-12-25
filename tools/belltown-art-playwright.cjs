@@ -37,6 +37,14 @@ const executablePath = process.env.PW_CHROMIUM || (fs.existsSync('/opt/pw-browse
       camera.position.set(ball.center.x + Math.sin(0.42) * far, ball.center.y + 0.24 * far, ball.center.z + Math.cos(0.42) * far); camera.lookAt(ball.center);
       renderer.render(scene, camera); made[`hat-${love}`] = canvas.toDataURL('image/webp', 0.9); scene.remove(mesh);
     }
+    // The marks on the party's cards.
+    const { MARK } = await import('/src/belltown/world/arms.ts');
+    for (const [arm, shape] of Object.entries(MARK)) {
+      const mesh = new THREE.Mesh(shape(), material); scene.add(mesh);
+      const ball = new THREE.Box3().setFromObject(mesh).getBoundingSphere(new THREE.Sphere()), far = ball.radius / Math.sin(10 * Math.PI / 180) * 0.94;
+      camera.position.set(ball.center.x + Math.sin(0.22) * far, ball.center.y + 0.12 * far, ball.center.z + Math.cos(0.22) * far); camera.lookAt(ball.center);
+      renderer.render(scene, camera); made[`arm-${arm}`] = canvas.toDataURL('image/webp', 0.9); scene.remove(mesh);
+    }
     return made;
   });
   fs.mkdirSync(out, { recursive: true });

@@ -267,7 +267,7 @@ export function createTrees(forest: number, woods: Woods = FARM) {
     }
   }
   const crowns = [...(woods.old ? [{ x: woods.old[0], y: 5.6, z: woods.old[1], r: 3.4 }] : []), ...woods.blossoms.filter(([x, z]) => x > 0 && x < 34 && z > 0 && z < 14).map(([x, z, s]) => ({ x, y: height(x, z) + 2.8 * s, z, r: 1.3 * s }))];
-  return { group, sync, update, crowns, pine };
+  return { group, sync, update, crowns, pine, broad: broad(0) };
 }
 /** The depth pass reads its picture right way up. */
 function flipped(texture: THREE.Texture) {

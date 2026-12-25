@@ -5,6 +5,7 @@ import { AGES, HOUSES, PLANS, SKILLS, type House } from '../rules/data';
 import { SETS, STEPS_OF_CLOTH, ageOf, housesOf, jobOf, keeperOf, keptBy, morale, nextAge, skillOf, wanted } from '../rules/folk';
 import { placeAt, type Person, type Town } from '../rules/town';
 import { Glyph, HatArt, PlanArt } from './bits';
+import { able } from './Road';
 
 /** The same dyes the painted villagers wear, near enough. */
 const FUR = ['none', 'sepia(.5) brightness(1.35) saturate(.7)', 'sepia(.6) saturate(1.6) hue-rotate(-18deg) brightness(.85)', 'saturate(.3) hue-rotate(180deg) brightness(1.05)', 'sepia(.7) saturate(2.2) brightness(1.15)', 'sepia(.7) saturate(2.6) hue-rotate(-22deg)', 'saturate(.2) brightness(.62)'];
@@ -30,7 +31,7 @@ export function Folk({ town, onClose }: { town: Town; onClose: () => void }) {
     <header><h2>{AGES[ageOf(town)].name}</h2><p><span title="Fed, doing what they love, and not alone"><Glyph name="heart" />{Math.round(morale(town) * 100)}% content</span>{next && <span>{next.name}: {town.folk.length}/{next.folk} people{next.houses > 0 && `, ${housesOf(town)}/${next.houses} institutions`}</span>}</p></header>
     <ul className="bt-houses">{(Object.keys(HOUSES) as House[]).map(kind => <li key={kind}><button type="button" className={`${keptBy(town, kind) ? '' : 'is-dim'}${on === kind ? ' is-on' : ''}`} aria-label={PLANS[kind].name} onClick={() => setOn(kind)}><PlanArt kind={kind} /><Pips n={keptBy(town, kind)} of={3} /></button></li>)}</ul>
     <ul className="bt-people">{shown.map(person => <li key={person.id}><button type="button" className={on === person.id ? 'is-on' : ''} onClick={() => setOn(person.id)}><Face person={person} /><b>{person.name}</b>{person.sure ? <Pips n={skillOf(person, person.love)} of={SKILLS.length} /> : <small>?</small>}</button></li>)}</ul>
-    <p className="bt-about" role="status">{typeof on === 'number' ? about(town, town.folk[on]) : on ? told(town, on) : 'Tap a villager or an institution.'}</p>
+    <p className="bt-about" role="status">{typeof on === 'number' ? <>{about(town, town.folk[on])} {town.trips > 0 && able(town.folk[on])}</> : on ? told(town, on) : 'Tap a villager or an institution.'}</p>
     {pages > 1 && <nav className="bt-pages"><button type="button" className="fw-button" disabled={!page} onClick={() => setPage(page - 1)}>Back</button><span>{page + 1} of {pages}</span><button type="button" className="fw-button" disabled={page >= pages - 1} onClick={() => setPage(page + 1)}>More</button></nav>}
   </section></div>;
 }

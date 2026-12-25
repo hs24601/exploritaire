@@ -1,9 +1,9 @@
-import { TRADES, type Trade } from '../rules/data';
+import { MARKS, type Tally } from '../rules/town';
 
 const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 /** A card's token goes over to the pile it adds to, once for each time the streak counts it. */
-export function flyTokens(host: HTMLElement | null, mark: Element | null, was: Record<Trade, number>, now: Record<Trade, number>) {
-  const trade = TRADES.find(t => now[t] > was[t]), to = trade && host?.querySelector(`.bt-got [data-trade="${trade}"] img`), art = mark?.querySelector('img');
+export function flyTokens(host: HTMLElement | null, mark: Element | null, was: Tally, now: Tally) {
+  const trade = MARKS.find(t => now[t] > was[t]), to = trade && host?.querySelector(`.bt-got [data-trade="${trade}"] img`), art = mark?.querySelector('img');
   if (!host || !to || !art || calm()) return;
   const a = art.getBoundingClientRect(), b = to.getBoundingClientRect(), printed = Number(mark!.textContent) || 1, times = Math.min(4, Math.round((now[trade] - was[trade]) / printed));
   for (let i = 0; i < times; i++) {

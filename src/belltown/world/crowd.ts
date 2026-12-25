@@ -26,10 +26,14 @@ export const turnOf = (lot: number) => { if (lot === BELL) return 0; const [x, z
 const beside = (lot: number, dx: number, dz: number): Tile => { const [x, z] = spotOf(lot), a = turnOf(lot); return [x + dx * Math.cos(a) + dz * Math.sin(a), z - dx * Math.sin(a) + dz * Math.cos(a)]; };
 const STANDS: Partial<Record<Kind, [number, number][]>> = { garden: [[-0.62, 0.39], [0.55, -0.39]], woodlot: [[1.5, 1.0], [-0.5, 1.45]], yard: [[-0.85, 1.25], [1.0, 1.35]] };
 
+/** How someone's fur and shirt are dyed. */
+export const dyes = (person: Person) => ({ fur: COATS[person.coat % COATS.length], cloth: person.sure && person.wears ? SHIRTS[person.love] : CLOTHS[person.id === 0 ? 0 : 1 + (person.id * 5 + person.coat) % (CLOTHS.length - 1)] });
+
 class Someone {
   readonly at = new THREE.Vector3();
   heading = 0; speed = 0; stride = 0; steps: Step[] = []; busy = 0; tool: Tool | null = null; load: Good | null = null; aura = 0; pop = 0; /** Seconds of work still in hand at their post, and how long they will dance. */ labour = 0; joy = 0; /** How ready they are, 0 to 1, and how long they are still in a rush to get there. */ set = 0; off = 0; craft: { tool: Tool; hit: () => void } | null = null; rest = 2 + Math.random() * 4; readonly tempo = 1.25 + Math.random() * 0.35;
   /** The hat they have on, if any. */ hat = '';
+  /** Out beyond the town: they walk off down the road, and are not seen again until they come home. */ out = false; gone = false;
   post: Tile = [0, 0]; face: Tile = [...CENTRE];
   constructor(readonly who: Person, readonly slot: number, readonly tall: number) {}
 }
@@ -64,6 +68,7 @@ export function createCrowd(pictures: { hero: THREE.Texture; banks: THREE.Textur
     const taken = new Map<string, number>(), all = folk.length;
     folk.forEach((one, i) => {
       const { at, builds, id } = one.who;
+      if (one.out) { one.post = [...GATE]; return; }
       const k0 = line.indexOf(id);
       // The next shift waits three abreast down the south road, facing the bell.
       if (k0 >= 0 && !gathered) { one.post = [CENTRE[0] + (k0 % 3 - 1) * 0.92 + (Math.floor(k0 / 3) % 2 ? 0.18 : -0.1), CENTRE[1] + 3.5 + Math.floor(k0 / 3) * 0.86]; one.face = [CENTRE[0] + (one.post[0] - CENTRE[0]) * 0.3, CENTRE[1]]; return; }
@@ -92,8 +97,8 @@ export function createCrowd(pictures: { hero: THREE.Texture; banks: THREE.Textur
     if (hat) { pack.cloth.setXYZ(one.slot, ...SHIRTS[love]); pack.cloth.needsUpdate = true; }
   }
   function join1(person: Person): Someone {
-    const pack = packs[+person.cat], slot = pack.n++, tone = COATS[person.coat % COATS.length], one = new Someone(person, slot, person.cat ? 1.3 : 1.56);
-    pack.coat.setXYZW(slot, ...tone); pack.cloth.setXYZ(slot, ...CLOTHS[person.id === 0 ? 0 : 1 + (person.id * 5 + person.coat) % (CLOTHS.length - 1)]);
+    const pack = packs[+person.cat], slot = pack.n++, { fur, cloth } = dyes({ ...person, wears: 0 }), one = new Someone(person, slot, person.cat ? 1.3 : 1.56);
+    pack.coat.setXYZW(slot, ...fur); pack.cloth.setXYZ(slot, ...cloth);
     pack.coat.needsUpdate = pack.cloth.needsUpdate = true;
     return one;
   }
@@ -105,8 +110,10 @@ export function createCrowd(pictures: { hero: THREE.Texture; banks: THREE.Textur
     folk = next.folk.map((person, i) => { if (!folk[i]) return join1(person); (folk[i] as { who: Person }).who = person; return folk[i]; });
     folk.forEach(clothe);
     gathered = next.night;
+    folk.forEach(one => { const was = one.out; one.out = one.who.away; if (one.out && !was) { one.gone = !fresh; one.steps = fresh ? [{ to: [CENTRE[0], CENTRE[1] + 4] }, { to: [...GATE] as Tile }] : []; one.labour = 0; one.load = null; } else if (was && !one.out && fresh) { one.gone = false; seat(one, [GATE[0] + (one.who.id % 3 - 1) * 0.6, GATE[1] + 1 + (one.who.id % 2)]); one.steps = ROAD_IN.slice(1).map(([x, z]) => ({ to: [x + (one.who.id % 3 - 1) * 0.5, z] as Tile })); } else if (!one.out) one.gone = false; });
     post();
     folk.forEach((one, i) => {
+      if (one.out) return;
       if (!fresh) seat(one, one.post);
       else if (i >= known) { const k = i - known; seat(one, [GATE[0] + (k % 2 ? 0.55 : -0.45), GATE[1] + 2 + k * 0.85]); one.steps = ROAD_IN.slice(1).map(([x, z]) => ({ to: [x + (k % 2 ? 0.5 : -0.4), z] as Tile, easy: true })); }
     });
@@ -118,7 +125,7 @@ export function createCrowd(pictures: { hero: THREE.Texture; banks: THREE.Textur
   /** More for one person to do. It joins what they are already at, so the work goes on in one long movement and no card starts or stops it. */
   function act({ who, deed, lot, good, n }: Act) {
     const one = folk[who], place = town && placeAt(town, lot);
-    if (!one) return;
+    if (!one || one.out) return;
     if (deed === 'dance' || lot < 0) { one.joy = Math.min(4, one.joy + 1.6); return; }
     const { post: here, face: look } = one, [x, z] = spotOf(lot);
     const strike = (px: number, pz: number) => () => hit(deed, px, pz, good, n);
@@ -154,6 +161,8 @@ export function createCrowd(pictures: { hero: THREE.Texture; banks: THREE.Textur
     for (let i = waiting.length - 1; i >= 0; i--) if ((waiting[i].t -= dt) <= 0) waiting.splice(i, 1)[0].run();
     const hatted: Record<string, number> = {}, loaded: Record<string, number> = { food: 0, wood: 0, stone: 0, hammer: 0, axe: 0, pickaxe: 0, hoe: 0 };
     folk.forEach((one, index) => {
+      if (one.out && !one.steps.length) one.gone = true;
+      if (one.gone) { const pack = packs[+one.who.cat]; pack.body.setXYZ(one.slot, 0, 0, 0); feet.setMatrixAt(index, matrix.makeScale(0, 0, 0)); return; }
       /* What next? */
       let step = one.steps[0];
       const home = Math.hypot(one.post[0] - one.at.x, one.post[1] - one.at.z);

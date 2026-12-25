@@ -8,7 +8,7 @@ const executablePath = process.env.PW_CHROMIUM || (fs.existsSync('/opt/pw-browse
 const ALL = [[1280, 720], [1912, 914], [412, 915], [412, 640], [884, 1000], [884, 797]], SIZES = process.env.SIZES === 'none' ? [] : process.env.SIZES ? process.env.SIZES.split(',').map(size => size.split('x').map(Number)) : ALL;
 const problems = [];
 const expect = (ok, what) => { if (!ok) problems.push(what); console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); };
-const PARTS = '.fw-day, .fw-purse, .fw-tool, .fw-slate, .fw-say, .fw-column, .fw-streak, .fw-now, .fw-stock, .fw-seat, .bt-hand, .bt-plan, .bt-dream';
+const PARTS = '.fw-day, .fw-purse, .fw-tool, .fw-slate, .fw-say, .fw-column, .fw-streak, .fw-now, .fw-stock, .fw-seat, .bt-hand, .bt-plan, .bt-dream, .bt-road, .bt-over > div, .bt-holding .bt-hp';
 
 (async () => {
   fs.mkdirSync(OUT, { recursive: true });
@@ -39,6 +39,16 @@ const PARTS = '.fw-day, .fw-purse, .fw-tool, .fw-slate, .fw-say, .fw-column, .fw
   const where = (page, lot) => page.evaluate(lot => window.__town.where(lot), lot);
   const sitesOf = async page => (await state(page)).town.places.filter(p => !p.done).map(p => p.lot);
 
+  /** A seasoned town with everything to pick from, and its party lined up in front of what is in a room. */
+  const road = (page, place, room, rounds = '') => page.evaluate(async ([place, room, rounds]) => {
+    const [G, T, W] = await Promise.all(['game', 'trip', 'wilds'].map(name => import(`/src/belltown/rules/${name}.ts`))), charms = Object.keys(W.CHARMS);
+    window.__belltown.act(old => {
+      const g = G.newGame(3), town = { ...old.town, cleared: { whisper: 2, hill: 2, moon: 1, works: 1 }, relics: ['whisper', 'hill', 'moon', 'works'], trips: 6, folk: old.town.folk.map((p, i) => ({ ...p, calling: W.CALLINGS[i % 4], level: 24, worn: false, away: i < 4, gear: { arm: 8, coat: 8, charm: charms[i % charms.length] } })) };
+      const trip = { ...T.setOut(town, place, [1, 0, 3, 2], 9), room: room - 1, binds: 2, haul: { food: 120, wood: 140, stone: 96 } }, met = T.march(trip, town);
+      let n = { ...g, town, trip: met.trip, beats: met.beats, beaten: old.beaten + 1, queue: [], wilds: 3 }; if (rounds === 'met') return n;
+      n = G.ringOut(n); return { ...n, run: 128, shift: { ...n.shift, pulls: 0, breaks: 2, got: { ...n.shift.got, sword: 2888, shield: 888, heart: 288, flame: 188 } } };
+    });
+  }, [place, room, rounds]);
   await Promise.all(SIZES.map(async size => {
     const tag = size[0] > 1000 ? `${size[0]}` : size.join('x');
     const [first, night, tower] = await Promise.all(['seed=42', 'state=night', 'state=tower'].map(query => open(query, size)));
@@ -67,6 +77,15 @@ const PARTS = '.fw-day, .fw-purse, .fw-tool, .fw-slate, .fw-say, .fw-column, .fw
     await patch(tower, "({ ...g, town: { ...g.town, bell: 3, sung: 28, offer: [], places: g.town.places.filter(p => p.kind !== 'tower') } })");
     await tower.waitForSelector('.fw-sheet', { timeout: 12000 });
     await audit(tower, `${tag}-great`, '.fw-sheet', '.fw-sheet h2, .fw-sheet p, .fw-sums li, .fw-button');
+    // Out on the road: a full row of foes, a boss, columns held by roots, and a kin chosen to go.
+    const out = await open('state=late', size);
+    await road(out, 'root', 2); await out.waitForTimeout(300); await settle(out); await audit(out, `${tag}-road`);
+    await road(out, 'root', 5); await out.waitForTimeout(300); await settle(out); await audit(out, `${tag}-boss`);
+    await patch(out, "({ ...g, trip: null, run: 1, shift: { ...g.shift, party: undefined, got: { ...g.shift.got, sword: 0, shield: 0, heart: 0, flame: 0 } }, town: { ...g.town, folk: g.town.folk.map(p => ({ ...p, away: false })) } })");
+    await out.keyboard.press('d'); await out.locator('.bt-setout .bt-people button').nth(2).click();
+    await audit(out, `${tag}-setout`, '.bt-setout', '.bt-setout h2, .bt-places li, .bt-people li, .bt-about, .bt-pages, .fw-close, .bt-setout > .fw-button'); await out.keyboard.press('Escape');
+    await patch(out, "({ ...g, tales: g.tales + 1, tale: { place: 'works', stars: 1, won: true, fell: false, party: [1, 0, 3, 2], haul: { food: 288, wood: 288, stone: 188 }, found: [11, 12], gear: [{ who: 1, slot: 'arm', tier: 8, charm: '' }, { who: 2, slot: 'charm', tier: 0, charm: 'heartstone' }], learned: [1, 0, 3, 2].map(who => ({ who, level: 24, art: 'Stand Fast' })), relic: true, loves: [] } })");
+    await out.waitForSelector('.bt-home', { timeout: 9000 }); await audit(out, `${tag}-home`); await out.close();
     await first.locator('.fw-tool').last().click();
     await audit(first, `${tag}-menu`, '.fw-sheet', '.fw-sheet h2, .fw-sums li, .fw-button, .fw-close');
     await Promise.all([first, night, tower].map(page => page.close()));
@@ -127,6 +146,15 @@ const PARTS = '.fw-day, .fw-purse, .fw-tool, .fw-slate, .fw-say, .fw-column, .fw
     await page.locator('.bt-open').click(); await page.locator('.bt-people button').nth(2).click();
     expect(/Fern/.test(await page.locator('.bt-about').textContent()), 'the town book opens from the head count and tells about whoever is tapped');
     await page.keyboard.press('Escape'); expect(await page.locator('.bt-book').count() === 0, 'Escape closes it');
+    // Out of the gate and back again.
+    await patch(page, "({ ...g, queue: [], town: { ...g.town, trips: 1, night: false, folk: g.town.folk.map(p => ({ ...p, worn: false })) } })");
+    await page.keyboard.press('d'); await page.locator('.bt-setout > .fw-button').click(); await page.waitForTimeout(80);
+    expect((await state(page)).trip?.place === 'whisper' && (await state(page)).town.folk.some(p => p.away), 'D opens the way out, and a party sets out from there');
+    await page.waitForFunction(() => window.__belltown.live().trip?.stage === 'face', null, { timeout: 9000 });
+    await page.evaluate(() => import('/src/belltown/rules/game.ts').then(G => window.__belltown.act(G.ringOut))); await page.waitForTimeout(60); expect((await state(page)).shift.party === true, 'after the town has had its shift the party has one, once it has met something');
+    await road(page, 'whisper', 0); await page.waitForTimeout(80);
+    const shut = (await state(page)).table.bound.indexOf(true), had = (await state(page)).shift.cards; await page.keyboard.press(String(shut + 1)); expect(shut >= 0 && (await state(page)).shift.cards === had, 'a column held by roots does not play');
+    await page.locator('.bt-back').click(); await page.waitForTimeout(80); expect(!(await state(page)).trip && !(await state(page)).shift.party, 'the way home is always open between fights');
     await page.close();
 
     const touch = await open('state=hamlet', ALL[2], true), before = (await state(touch)).shift.cards;

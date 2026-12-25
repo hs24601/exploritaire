@@ -126,5 +126,5 @@ export function createSky(shadows: number) {
     sun.position.copy(centre).addScaledVector(light, 42);
     state.lift = number('lift'); state.night = night;
   }
-  return { group, update, sun, state };
+  return { group, update, sun, fill, state };
 }

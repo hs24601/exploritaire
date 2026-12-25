@@ -1,26 +1,26 @@
 // Beside the cards: what this shift has collected, the stock, and the three plans the town would like.
 import type { PointerEvent } from 'react';
-import { SITES, TOWER_AT, TRADES, type Kind } from '../rules/data';
+import { SITES, TOWER_AT, type Kind } from '../rules/data';
 import type { Shift } from '../rules/game';
-import { costOf, planOf, sites, type Town } from '../rules/town';
+import { MARKS, costOf, planOf, sites, type Town } from '../rules/town';
 import { Count, Glyph, GoodArt, PlanArt, TRADE_NAMES, TradeArt } from './bits';
 
-/** Everything the cards of this shift have given its line to do. The bar is what is left of the shift at work. */
-export function Tokens({ shift, left }: { shift: Shift; left: number }) {
-  const shown = TRADES.filter(trade => shift.got[trade] > 0 || shift.loads.some(load => load.trade === trade));
-  return <ul className={`fw-now bt-got${shown.length > 3 ? ' is-many' : ''}`} aria-label="Collected for the next shift">
-    {shown.map(trade => <li key={trade} data-trade={trade} title={`${shift.got[trade]} ${TRADE_NAMES[trade]}`}><TradeArt trade={trade} /><Count n={shift.got[trade]} /></li>)}
-    <i className="bt-left" style={{ scale: `${left} 1` }} />
+/** Everything the cards of this shift have given its line to do. The bar is what is left of the shift at work. Out on the road, what they are up against stands beside it. */
+export function Tokens({ shift, left, needs = {} }: { shift: Shift; left: number; needs?: { sword?: number; shield?: number } }) {
+  const shown = MARKS.filter(trade => shift.got[trade] > 0 || shift.loads.some(load => load.trade === trade));
+  return <ul className={`fw-now bt-got${shown.length > 3 ? ' is-many' : ''}${shift.party ? ' is-party' : ''}`} aria-label="Collected for the next shift">
+    {shown.map(trade => { const need = trade === 'sword' || trade === 'shield' ? needs[trade] : undefined; return <li key={trade} data-trade={trade} className={need && shift.got[trade] >= need ? 'is-met' : ''} style={need ? { '--much': Math.min(1, shift.got[trade] / need) } as React.CSSProperties : undefined} title={`${shift.got[trade]} ${TRADE_NAMES[trade]}${need ? trade === 'sword' ? `. They have ${need} health between them` : `. They would do ${need} harm` : ''}`}><TradeArt trade={trade} /><Count n={shift.got[trade]} />{need !== undefined && <em />}</li>; })}
+    {!shift.party && <i className="bt-left" style={{ scale: `${left} 1` }} />}
   </ul>;
 }
 
 /** The stock of this shift. When it has run out, what is left is the bell pull. */
 export function Pile({ shift, struck, refTo, onDown, onKey }: { shift: Shift; struck: number; refTo: (el: HTMLElement | null) => void; onDown: (event: PointerEvent) => void; onKey: () => void }) {
-  const { pulls, cards } = shift;
-  return <button type="button" className={`fw-stock bt-pull${pulls ? '' : ' is-bell'}`} style={{ '--wind': 1 - Math.exp(-cards / 14) } as React.CSSProperties} aria-label={pulls ? `New foundation cards. ${pulls} left this shift` : 'Ring the bell'} title={pulls ? 'New foundation cards. The streak ends' : 'Ring the bell: this shift goes to work, and the next one lines up'}
+  const { pulls, cards, party } = shift;
+  return <button type="button" className={`fw-stock bt-pull${pulls ? '' : ' is-bell'}`} style={{ '--wind': 1 - Math.exp(-cards / 14) } as React.CSSProperties} aria-label={pulls ? `New foundation cards. ${pulls} left this shift` : party ? 'Sound the horn' : 'Ring the bell'} title={pulls ? 'New foundation cards. The streak ends' : party ? 'Sound the horn: the party spends what you collected' : 'Ring the bell: this shift goes to work, and the next one lines up'}
     onPointerDown={onDown} onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); onKey(); } }}>
     {Array.from({ length: Math.min(4, pulls) }, (_, n) => <i key={n} style={{ '--n': n } as React.CSSProperties} />)}
-    <span ref={refTo} className={`fw-card ${pulls ? 'is-back' : 'bt-rope'}`} /><b>{pulls || <em key={struck}><Glyph name="bell" /></em>}</b>
+    <span ref={refTo} className={`fw-card ${pulls ? 'is-back' : 'bt-rope'}`} /><b>{pulls || <em key={struck}><Glyph name={party ? 'horn' : 'bell'} /></em>}</b>
   </button>;
 }
 

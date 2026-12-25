@@ -5,7 +5,7 @@ import { AGES, COMERS, DAWN, DRESSED, FAR, FEAT_EACH, FEAT_MOST, FINDS, FRIEND, 
 import { ageOf, keeperOf, keptBy, stepsOf, wanted } from './folk';
 import { front } from '../../hollow/rules/table';
 import { build, draw, lineUp, newGame, play, plays, ringOut, settle, tokenOf, wild, work, worthOf, type Game } from './game';
-import { BELL, assign, beds, begin, bestLot, canBegin, comers, costOf, crewOf, freeLots, hears, labour, loadsOf, lotsFor, newTown, none, placeAt, pullsOf, sites, someone, strengthOf, tradeOf, type Person, type Place, type Rung, type Tally, type Town } from './town';
+import { BELL, assign, beds, begin, bestLot, canBegin, comers, costOf, crewOf, freeLots, hears, labour, loadsOf, lotsFor, newTown, none, placeAt, pullsOf, sites, someone, strengthOf, tradeOf, type Mark, type Person, type Place, type Rung, type Tally, type Town } from './town';
 
 const built = (lot: number, kind: Kind): Place => { const { wood, stone, work } = PLANS[kind], need = { wood, stone, work }; return { lot, kind, level: 1, ...need, need, done: true }; };
 /** A town with these places standing and everyone sent to work in it. */
@@ -35,7 +35,7 @@ describe('a shift', () => {
     expect([...a, ...b].sort()).toEqual(everyone(town)); expect(a.some(id => b.includes(id))).toBe(false); expect(crewOf(town, 2)).toEqual(a);
   });
   it('loads the cards with the trades of whoever is in line, and nothing else', () => {
-    const game = newGame(7), trades = new Set(game.shift.crew.map(id => tradeOf(game.town, game.town.folk[id])));
+    const game = newGame(7), trades = new Set<Mark>(game.shift.crew.map(id => tradeOf(game.town, game.town.folk[id])));
     expect(new Set(game.shift.loads.map(l => l.trade))).toEqual(trades);
     expect(game.shift.loads.reduce((sum, l) => sum + l.share, 0)).toBeCloseTo(1);
     for (const card of game.table.columns.flat()) { const { trade, n } = tokenOf(game, card.id); expect(trades.has(trade)).toBe(true); expect(n).toBeGreaterThan(0); }
@@ -274,11 +274,11 @@ describe('the whole game', () => {
     // A game from when every card rang the bell goes on in the same town, with a shift lined up.
     const { shift: _, queue: __, wilds: ___, ...old } = JSON.parse(JSON.stringify(game)); old.version = 1; for (const key of ['relics', 'cleared', 'trips', 'found', 'banked']) delete old.town[key]; old.town.folk.forEach((p: Record<string, unknown>) => { delete p.calling; delete p.level; delete p.gear; });
     const back = restore(JSON.stringify(old))!;
-    expect(back).toMatchObject({ version: 4, run: 0, queue: [], town: { day: game.town.day, store: game.town.store, folk: game.town.folk.map(p => ({ name: p.name, coat: p.coat, calling: p.calling, level: 1 })) } });
+    expect(back).toMatchObject({ version: 5, run: 0, queue: [], town: { day: game.town.day, store: game.town.store, folk: game.town.folk.map(p => ({ name: p.name, coat: p.coat, calling: p.calling, level: 1 })) } });
     expect(back.shift.crew.length).toBeGreaterThan(0); expect(ringOut(back).struck).toBe(1);
     // One from before anyone knew what they loved keeps its town, its cards and whatever is still being worked off.
     const last = JSON.parse(JSON.stringify(ringOut(game))); last.version = 3; last.queue.forEach((r: Record<string, unknown>) => { delete r.whole; }); last.town.folk.forEach((p: Record<string, unknown>) => { for (const key of ['love', 'sure', 'did', 'wears', 'pal']) delete p[key]; });
-    const kept = restore(JSON.stringify(last))!; expect(kept).toMatchObject({ version: 4, table: last.table, town: { places: game.town.places } }); expect(kept.town.folk.every(p => !p.sure && p.pal === -1 && !!p.love)).toBe(true); expect(settle(kept).queue).toEqual([]);
-    for (const broken of [null, '', '{', '{}', JSON.stringify({ ...game, version: 5 }), JSON.stringify({ ...game, town: { ...game.town, bell: 9 } }), JSON.stringify({ ...game, seats: [1] })]) expect(restore(broken)).toBeNull();
+    const kept = restore(JSON.stringify(last))!; expect(kept).toMatchObject({ version: 5, table: last.table, town: { places: game.town.places } }); expect(kept.town.folk.every(p => !p.sure && p.pal === -1 && !!p.love)).toBe(true); expect(settle(kept).queue).toEqual([]);
+    for (const broken of [null, '', '{', '{}', JSON.stringify({ ...game, version: 6 }), JSON.stringify({ ...game, town: { ...game.town, bell: 9 } }), JSON.stringify({ ...game, seats: [1] })]) expect(restore(broken)).toBeNull();
   });
 });
