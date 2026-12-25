@@ -54,8 +54,14 @@ const PARTS = '.fw-day, .fw-purse, .fw-tool, .fw-slate, .fw-say, .fw-column, .fw
     await audit(night, `${tag}-night`);
     await audit(tower, `${tag}-tower`);
     // The widest numbers and longest words the head and the tray have to hold.
-    await patch(tower, "({ ...g, run: 128, wilds: 3, shift: { ...g.shift, pulls: 0, got: { food: 888, wood: 888, stone: 888, build: 888 }, loads: ['food', 'wood', 'stone', 'build'].map(trade => ({ trade, share: .25, n: 24 })) }, town: { ...g.town, day: 28, minute: 1250, night: false, bell: 2, store: { food: 180, wood: 180, stone: 180 }, places: g.town.places.slice(0, 6), offer: ['tower', 'yard', 'lanterns'] } })");
+    await patch(tower, "({ ...g, run: 128, wilds: 3, shift: { ...g.shift, pulls: 0, got: { food: 888, wood: 888, stone: 888, build: 888 }, loads: ['food', 'wood', 'stone', 'build'].map(trade => ({ trade, share: .25, n: 24, feats: .7 })) }, town: { ...g.town, day: 28, minute: 1250, night: false, bell: 2, store: { food: 180, wood: 180, stone: 180 }, places: g.town.places.slice(0, 6), offer: ['tower', 'yard', 'lanterns'] } })");
     await audit(tower, `${tag}-widest`);
+    await patch(tower, "({ ...g, town: { ...g.town, offer: ['drill', 'workshop', 'guild'] } })");
+    await audit(tower, `${tag}-houses`);
+    // The town's book, at its fullest.
+    await tower.locator('.bt-open').click(); await tower.locator('.bt-people button').nth(4).click();
+    await audit(tower, `${tag}-book`, '.bt-book', '.bt-book h2, .bt-book header p, .bt-houses li, .bt-people li, .bt-about, .bt-pages, .fw-close');
+    await tower.keyboard.press('Escape');
     await patch(tower, "({ ...g, town: { ...g.town, offer: ['yard'] } })");
     await audit(tower, `${tag}-goal`);
     await patch(tower, "({ ...g, town: { ...g.town, bell: 3, sung: 28, offer: [], places: g.town.places.filter(p => p.kind !== 'tower') } })");
@@ -118,6 +124,9 @@ const PARTS = '.fw-day, .fw-purse, .fw-tool, .fw-slate, .fw-say, .fw-column, .fw
     const near = await look();
     expect(Math.abs(turned.turn - was.turn) > 0.4 && (await state(page)).shift.cards === total, 'dragging the town looks around and plays nothing');
     expect(near.far < turned.far * 0.95, 'the wheel moves closer');
+    await page.locator('.bt-open').click(); await page.locator('.bt-people button').nth(2).click();
+    expect(/Fern/.test(await page.locator('.bt-about').textContent()), 'the town book opens from the head count and tells about whoever is tapped');
+    await page.keyboard.press('Escape'); expect(await page.locator('.bt-book').count() === 0, 'Escape closes it');
     await page.close();
 
     const touch = await open('state=hamlet', ALL[2], true), before = (await state(touch)).shift.cards;

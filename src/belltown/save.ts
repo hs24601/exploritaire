@@ -1,5 +1,5 @@
 import { plan as pick } from '../furrow/rules/solver';
-import { DAWN, DUSK, FINDS, LOTS, SHIFTS, type Find } from './rules/data';
+import { DAWN, DUSK, FINDS, LOTS, LOVES, SHIFTS, STEPS, type Find } from './rules/data';
 import { build, draw, lineUp, newGame, play, plays, work, type Game } from './rules/game';
 import { bestLot, canBegin, someone, type Town } from './rules/town';
 import { CALLINGS } from './rules/wilds';
@@ -8,6 +8,8 @@ export const SAVE_KEY = 'exploritaire.belltown.v1';
 
 /** Games from when the bell rang for every card: the town stays as it stands, and its next shift lines up. */
 function catchUp(old: Game): Game {
+  // Before anyone knew what they loved: they find out from here on.
+  if (old && (old.version as number) === 3) return { ...old, version: 4, queue: old.queue.map(rung => ({ ...rung, whole: Math.max(STEPS, rung.steps) })), town: { ...old.town, folk: old.town.folk.map((person, i) => ({ ...someone({ ...old.town }, i), ...person })) } };
   if (!old || (old.version as number) > 2) return old;
   const { town, seed, table, seats, turned } = old as Game, { rolls } = town;
   const next: Town = { ...town, rolls, folk: town.folk.map((person, i) => ({ ...someone(town, i), ...person })), banked: 0, trips: 0, cleared: {}, relics: [], found: (Object.keys(FINDS) as Find[]).filter(id => FINDS[id].plan && [...town.offer, ...town.places.map(p => p.kind)].includes(FINDS[id].plan!)) };
@@ -19,11 +21,11 @@ export function restore(raw: string | null): Game | null {
   if (!raw) return null;
   try {
     const game = catchUp(JSON.parse(raw) as Game), town = game?.town;
-    const whole = game?.version === 3 && Number.isFinite(game.seed) && game.table?.columns?.length === 7 && game.seats?.length === 2 && Number.isFinite(game.run) && Number.isFinite(game.wilds)
+    const whole = game?.version === 4 && Number.isFinite(game.seed) && game.table?.columns?.length === 7 && game.seats?.length === 2 && Number.isFinite(game.run) && Number.isFinite(game.wilds)
       && [game.shift, ...game.queue].every(shift => Number.isFinite(shift.no) && shift.crew.every(id => !!town.folk[id])) && game.shift.loads.length > 0
       && [town?.day, town?.minute, town?.bell, town?.store?.food, town?.store?.wood, town?.store?.stone, town?.banked].every(n => Number.isFinite(n) && n! >= 0) && town.bell >= 1 && town.bell <= 3
       && town.folk?.length > 0 && Array.isArray(town.offer) && Array.isArray(town.found) && Array.isArray(town.relics) && town.places?.every(p => (p.lot === 99 || (p.lot >= 0 && p.lot < LOTS.length)) && !!p.kind && p.level > 0 && !!p.need)
-      && town.folk.every(p => CALLINGS.includes(p.calling) && p.level > 0 && !!p.gear);
+      && town.folk.every(p => CALLINGS.includes(p.calling) && p.level > 0 && !!p.gear && LOVES.includes(p.love) && !!p.did && (p.pal < 0 || !!town.folk[p.pal]));
     return whole ? { ...game, ring: null, gift: null } : null;
   } catch { return null; }
 }

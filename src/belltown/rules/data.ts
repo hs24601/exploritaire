@@ -27,7 +27,9 @@ export const NEIGHBOURS: number[][] = LOTS.map(({ at }, i) => LOTS.flatMap((lot,
 /* ---------- Goods and buildings ---------- */
 export const GOODS = ['food', 'wood', 'stone'] as const;
 export type Good = typeof GOODS[number];
-export type Kind = 'cottage' | 'garden' | 'woodlot' | 'yard' | 'kitchen' | 'chime' | 'lanterns' | 'smithy' | 'tower';
+/** Places where people look after one another, rather than make things. */
+export type House = 'tavern' | 'tailor' | 'workshop' | 'school' | 'clinic' | 'guild' | 'drill';
+export type Kind = 'cottage' | 'garden' | 'woodlot' | 'yard' | 'kitchen' | 'chime' | 'lanterns' | 'smithy' | 'tower' | House;
 export interface Plan { name: string; wood: number; stone: number; work: number; /** People who can work here at once. */ jobs: number; makes?: Good; beds?: number; tells: string }
 export const PLANS: Record<Kind, Plan> = {
   cottage: { name: 'Cottage', wood: 14, stone: 0, work: 18, jobs: 0, beds: 4, tells: 'Beds for 4' },
@@ -38,19 +40,60 @@ export const PLANS: Record<Kind, Plan> = {
   chime: { name: 'Chime', wood: 8, stone: 16, work: 18, jobs: 0, tells: 'Passes the bell on next door' },
   lanterns: { name: 'Lanterns', wood: 14, stone: 10, work: 18, jobs: 0, tells: 'One more stock card in the evening' },
   smithy: { name: 'Smithy', wood: 14, stone: 18, work: 22, jobs: 0, tells: 'Better gear for travellers each dawn' },
+  tavern: { name: 'Tavern', wood: 24, stone: 10, work: 36, jobs: 0, tells: 'A new streak has a head start' },
+  tailor: { name: 'Tailor', wood: 20, stone: 8, work: 32, jobs: 0, tells: 'Better clothes each dawn' },
+  workshop: { name: 'Workshop', wood: 24, stone: 16, work: 38, jobs: 0, tells: 'Streak rewards come sooner' },
+  school: { name: 'School', wood: 28, stone: 22, work: 48, jobs: 0, tells: 'Everyone learns faster' },
+  clinic: { name: 'Clinic', wood: 24, stone: 28, work: 48, jobs: 0, tells: 'Rested people: one more stock card' },
+  guild: { name: 'Guild hall', wood: 32, stone: 26, work: 54, jobs: 0, tells: 'A wild card at every dawn' },
+  drill: { name: 'Drill yard', wood: 26, stone: 18, work: 42, jobs: 0, tells: 'Parties hit harder' },
   tower: { name: 'Bell tower', wood: 80, stone: 50, work: 150, jobs: 0, tells: 'The bell carries further' },
 };
 /** The second time the tower is raised it is built of stone. */
 export const GREAT: Plan = { ...PLANS.tower, name: 'Great bell', wood: 220, stone: 300, work: 1000, tells: 'The whole valley hears the bell' };
 /** How many people the town needs before it dreams of a taller bell. */
 export const TOWER_AT = [0, 11, 23] as const;
-export const MOST: Partial<Record<Kind, number>> = { garden: 4, woodlot: 3, yard: 3, kitchen: 2, chime: 2, lanterns: 2, smithy: 1 };
+export const MOST: Partial<Record<Kind, number>> = { garden: 3, woodlot: 2, yard: 2, kitchen: 1, chime: 1, lanterns: 1, smithy: 1, tavern: 1, tailor: 1, workshop: 1, school: 1, clinic: 1, guild: 1, drill: 1 };
 /** These can be raised once: the same plan dropped on one that stands gives it as much again. */
 export const RAISES: Kind[] = ['cottage', 'garden', 'woodlot', 'yard'];
 export const TALLEST = 2;
 /** Each further one of a kind costs this much more, and so does everything as the town fills up. */
 export const DEARER = 0.3;
 export const GROWN = 0.25;
+
+/* ---------- Looking after one another ---------- */
+/** What a town is called as it grows up: how many people that takes, how many houses, and which houses it dreams of from then on. */
+export interface Age { name: string; folk: number; houses: number; opens: House[] }
+export const AGES: Age[] = [{ name: 'Camp', folk: 0, houses: 0, opens: [] }, { name: 'Hamlet', folk: 8, houses: 0, opens: ['tavern', 'tailor', 'workshop'] }, { name: 'Village', folk: 13, houses: 2, opens: ['guild', 'school', 'clinic', 'drill'] }, { name: 'Town', folk: 22, houses: 5, opens: [] }];
+/** Each house has one keeper, who lives for it: what it does for everyone, and what sort of person keeps it best. */
+export const HOUSES: Record<House, { love: Love; gives: string }> = {
+  tavern: { love: 'care', gives: 'Morale' }, tailor: { love: 'care', gives: 'Clothes' }, workshop: { love: 'build', gives: 'Work' }, school: { love: 'care', gives: 'Education' },
+  clinic: { love: 'care', gives: 'Health' }, guild: { love: 'roam', gives: 'Exploration' }, drill: { love: 'roam', gives: 'Combat' },
+};
+export const isHouse = (kind: Kind): kind is House => kind in HOUSES;
+/** How many cards sooner each reward of a streak comes, by how well the workshop is kept. */
+export const SOONER: [number, number, number][] = [[0, 0, 0], [1, 1, 2], [1, 2, 3], [1, 2, 4]];
+
+/* ---------- What people love ---------- */
+/** A trade, looking after others, or the road out of town. */
+export type Love = Trade | 'care' | 'roam';
+export const LOVES: Love[] = ['food', 'wood', 'stone', 'build', 'care', 'roam'];
+/** Of every hundred people, how many love each. */
+export const TASTES: Record<Love, number> = { food: 18, wood: 17, stone: 17, build: 18, care: 16, roam: 14 };
+/** Shifts at something before someone knows it is what they love. */
+export const KNOWN_AFTER = 1;
+/** What it adds to do what you love, for each step of skill, for each step of clothes that suit the work, and to have a friend in line. */
+export const LOVED = 0.4;
+export const DEFT = 0.15;
+export const DRESSED = 0.15;
+export const FRIEND = 0.15;
+/** Shifts at one thing for each step of skill in it. */
+export const SKILLS = [2, 5, 9] as const;
+/** Clothes come in three steps. The tailor asks this much food and wood for each. */
+export const FINEST = 3;
+export const CLOTH = 5;
+/** From this share of contented people, one more traveller stops here each night. */
+export const GLAD = 0.6;
 
 /* ---------- Shifts ---------- */
 /** What a card can be loaded with: something for the store, or a day's building. */
@@ -60,25 +103,41 @@ export const TRADES: Trade[] = ['food', 'wood', 'stone', 'build'];
 export const SHIFTS = 3;
 export const PULLS = 2;
 /** Tokens each villager in line adds to every card of their trade. */
-export const LOAD: Record<Trade, number> = { food: 0.35, wood: 0.4, stone: 0.4, build: 0.6 };
+export const LOAD: Record<Trade, number> = { food: 0.3, wood: 0.34, stone: 0.34, build: 0.5 };
 /** Someone whose place is out of earshot, and someone who went to bed hungry, brings this share of it. */
 export const FAR = 0.5;
 export const HUNGRY = 0.5;
 /** A garden beside a kitchen gives this many times as much; a relic or a better tool adds a share. */
 export const KITCHEN = 2;
 export const BETTER = 0.25;
-/** A shift is worked off in this many steps, whatever was collected. */
+/** A shift is worked off in about as many steps as it had cards, within these limits, so the town is busy for as long as the next one takes to play. */
 export const STEPS = 28;
+export const stepsFor = (cards: number) => Math.max(STEPS, Math.min(84, Math.round(cards * 0.9)));
+
+/* ---------- Master cards ---------- */
+/** A trade in good hands puts cards in the deal that pay for playing well.
+ *  crop: worth more with every card already played this shift. trunk: falls to the right and doubles the next card there. keystone: worth more the longer the streak. joint: double if the card before it was building too. */
+export type Feat = 'crop' | 'trunk' | 'keystone' | 'joint';
+export const FEATS: Record<Trade, { feat: Feat; name: string; tells: string }> = {
+  food: { feat: 'crop', name: 'Prize crop', tells: 'Worth more with every card you play before it' }, wood: { feat: 'trunk', name: 'Great trunk', tells: 'Falls to the right and doubles the next card there' },
+  stone: { feat: 'keystone', name: 'Keystone', tells: 'Worth more the longer your streak is' }, build: { feat: 'joint', name: 'Fine joint', tells: 'Pays double if the card before it was building too' },
+};
+/** The step of skill that makes a master, the share of a trade's cards each one turns, and the most it can come to. A workplace that has been raised counts as one more. */
+export const MASTER = 2;
+export const FEAT_EACH = 0.14;
+export const FEAT_MOST = 0.42;
+/** A crop gains this share for each card of the shift. A keystone pays its plain worth at this streak, twice that at twice the streak. Neither goes past FULLEST times. */
+export const RIPENS = 0.12;
+export const SPAN = 4;
+export const FULLEST = 4;
 
 /* ---------- What a streak brings ---------- */
 export const STREAK_STEPS = [4, 9, 16] as const;
 /** 1 plain, 2 silver, 3 gold, 4 prism. */
-export const powerOf = (run: number) => 1 + STREAK_STEPS.filter(step => run >= step).length;
+export const powerOf = (run: number, steps: readonly number[] = STREAK_STEPS) => 1 + steps.filter(step => run >= step).length;
 /** Every token collected counts this many times. */
 export const TIMES = [0, 1, 2, 3, 4] as const;
-/** The card of a streak that turns up a wild card, and the one that finds something new. A streak that has used a wild card does not bring another, or they would feed themselves. */
-export const WILD_AT = 9;
-export const FIND_AT = 16;
+/** The second step of a streak also turns up a wild card, and the third finds something new. A streak that has used a wild card does not bring another, or they would feed themselves. */
 export const HAND = 3;
 export type Find = 'kitchen' | 'chime' | 'lanterns' | 'smithy' | 'hoes' | 'axes' | 'chisels' | 'pulleys' | 'rope';
 export const FINDS: Record<Find, { name: string; tells: string; /** A building it adds to the plans. */ plan?: Kind; /** Whose cards hold more. */ helps?: Trade }> = {

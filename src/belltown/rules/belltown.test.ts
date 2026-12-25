@@ -1,15 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import { plan as pick } from '../../furrow/rules/solver';
 import { checkpoint, restore } from '../save';
-import { COMERS, DAWN, FAR, FINDS, FIND_AT, FULL, HAND, KITCHEN, LOTS, MOST, NEIGHBOURS, PLANS, SHIFTS, SITES, STEPS, STORE, SUPPER, TIMES, TOWER_AT, TRADES, WILD_AT, powerOf, type Kind } from './data';
-import { build, draw, newGame, play, plays, ringOut, settle, tokenOf, wild, work, type Game } from './game';
-import { BELL, assign, beds, begin, bestLot, canBegin, comers, costOf, crewOf, freeLots, hears, labour, loadsOf, lotsFor, newTown, none, placeAt, sites, strengthOf, tradeOf, type Place, type Rung, type Tally, type Town } from './town';
+import { AGES, COMERS, DAWN, DRESSED, FAR, FEAT_EACH, FEAT_MOST, FINDS, FRIEND, FULL, HAND, KITCHEN, LOTS, LOVED, MASTER, MOST, NEIGHBOURS, PLANS, SHIFTS, SITES, SKILLS, STEPS, STORE, SUPPER, TALLEST, TIMES, TOWER_AT, TRADES, STREAK_STEPS, powerOf, type Kind, type Trade } from './data';
+import { ageOf, keeperOf, keptBy, stepsOf, wanted } from './folk';
+import { front } from '../../hollow/rules/table';
+import { build, draw, lineUp, newGame, play, plays, ringOut, settle, tokenOf, wild, work, worthOf, type Game } from './game';
+import { BELL, assign, beds, begin, bestLot, canBegin, comers, costOf, crewOf, freeLots, hears, labour, loadsOf, lotsFor, newTown, none, placeAt, pullsOf, sites, someone, strengthOf, tradeOf, type Person, type Place, type Rung, type Tally, type Town } from './town';
 
 const built = (lot: number, kind: Kind): Place => { const { wood, stone, work } = PLANS[kind], need = { wood, stone, work }; return { lot, kind, level: 1, ...need, need, done: true }; };
 /** A town with these places standing and everyone sent to work in it. */
 const townWith = (places: Place[], more: Partial<Town> = {}): Town => { const town = { ...newTown(3), places, ...more }; assign(town); return town; };
 const lotIn = (circle: number, n = 0) => LOTS.flatMap((lot, i) => (lot.ring === circle ? [i] : []))[n];
-const shift = (all: Partial<Tally>, crew: number[], no = 0): Rung => ({ no, crew, all: { ...none(), ...all }, left: { ...none(), ...all }, steps: STEPS, cards: 10, best: 5 });
+const shift = (all: Partial<Tally>, crew: number[], no = 0): Rung => ({ no, crew, all: { ...none(), ...all }, left: { ...none(), ...all }, steps: STEPS, whole: STEPS, cards: 10, best: 5 });
 /** Works a whole shift off, and hands back every act on the way. */
 function through(town: Town, rung: Rung) { const acts = []; while (rung.steps) { const next = labour(town, rung); ({ town, rung } = next); acts.push(...next.ring.acts); } return { town, rung, acts }; }
 /** Plays a whole game, placing every plan on the town's own choice of lot. */
@@ -23,6 +25,8 @@ function run(game: Game, until: (game: Game) => boolean, most: number, plan = tr
   }
   return { game, cards };
 }
+/** More stock without the shift running out. */
+const turn = (game: Game) => draw({ ...game, shift: { ...game.shift, pulls: 2 } });
 const everyone = (town: Town) => town.folk.map(p => p.id);
 
 describe('a shift', () => {
@@ -84,13 +88,13 @@ describe('a streak', () => {
   const chain = (game: Game, cards: number) => { for (let i = 0; i < cards; i++) { game = { ...game, seats: [0 as never, game.seats[1]] }; game = play(game, i % 7, 0); } return game; };
   it('counts double, triple, then four times', () => expect([1, 3, 4, 8, 9, 15, 16].map(n => TIMES[powerOf(n)])).toEqual([1, 1, 2, 2, 3, 3, 4]));
   it('brings a wild card, then something new for the town', () => {
-    const start = newGame(5), a = chain(start, WILD_AT - 1), b = chain(start, WILD_AT), c = chain(start, FIND_AT);
+    const start = newGame(5), a = chain(start, STREAK_STEPS[1] - 1), b = chain(start, STREAK_STEPS[1]), c = chain(start, STREAK_STEPS[2]);
     expect([a.wilds, b.wilds]).toEqual([0, 1]); expect(b.gift).toEqual({ kind: 'wild' });
     expect(c.town.found).toHaveLength(1); expect(c.gift).toMatchObject({ kind: 'find', find: c.town.found[0] });
   });
   it('gives no wild card to a streak that used one, and the hand holds only so many', () => {
-    const eased = chain(wild({ ...newGame(5), wilds: 1 }, 0), WILD_AT); expect(eased.wilds).toBe(0);
-    expect(chain({ ...newGame(5), wilds: HAND }, WILD_AT).wilds).toBe(HAND);
+    const eased = chain(wild({ ...newGame(5), wilds: 1 }, 0), STREAK_STEPS[1]); expect(eased.wilds).toBe(0);
+    expect(chain({ ...newGame(5), wilds: HAND }, STREAK_STEPS[1]).wilds).toBe(HAND);
   });
   it('goes on over a wild card, which takes any card at all', () => {
     let game = { ...newGame(5), wilds: 1 }; while (plays(game).length) { const m = pick(game, 2, 40)!; game = play(game, m.column, m.seat); }
@@ -99,7 +103,7 @@ describe('a streak', () => {
     expect(wild({ ...game, wilds: 0 }, 0).seats).toEqual(game.seats);
   });
   it('turns up a building nobody could plan before, and puts it on the table', () => {
-    for (let seed = 1; seed < 30; seed++) { const before = settle(newGame(seed)); expect(before.town.offer.some(kind => Object.values(FINDS).some(f => f.plan === kind))).toBe(false); const { town, gift } = chain(before, FIND_AT); if (gift?.kind === 'find' && FINDS[gift.find].plan) expect(town.offer).toContain(FINDS[gift.find].plan); }
+    for (let seed = 1; seed < 30; seed++) { const before = settle(newGame(seed)); expect(before.town.offer.some(kind => Object.values(FINDS).some(f => f.plan === kind))).toBe(false); const { town, gift } = chain(before, STREAK_STEPS[2]); if (gift?.kind === 'find' && FINDS[gift.find].plan) expect(town.offer).toContain(FINDS[gift.find].plan); }
   });
 });
 
@@ -141,11 +145,90 @@ describe('building', () => {
   });
   it('always leaves enough lots for the beds the great bell asks for', () => {
     const taken = Object.values(MOST).reduce((a, b) => a + b, 0);
-    expect((LOTS.length - taken) * PLANS.cottage.beds! + 1).toBeGreaterThanOrEqual(TOWER_AT[2]);
+    expect((LOTS.length - taken) * PLANS.cottage.beds! * TALLEST + 1).toBeGreaterThanOrEqual(TOWER_AT[2]);
   });
   it('begins something by itself when nobody picks a plan', () => {
     const { game } = run(newGame(12), g => g.town.places.length > 4, 200, false);
     expect(game.town.places.length).toBeGreaterThan(4);
+  });
+});
+
+/** A town of so many people, all fed and at work. */
+const crowd = (n: number, places: Place[], more: Partial<Town> = {}) => { const town = newTown(3); while (town.folk.length < n) town.folk.push(someone(town, town.folk.length)); Object.assign(town, { places, ...more }); assign(town, true); return town; };
+describe('people', () => {
+  it('find out what they love by doing it, dress for it, and are better at it from then on', () => {
+    const lot = lotIn(1), town = crowd(5, [built(lot, 'garden')]), who = town.folk.find(p => p.at === lot)!;
+    town.folk = town.folk.map(p => (p.id === who.id ? { ...p, love: 'food' } : p));
+    const before = strengthOf(town, town.folk[who.id]), { town: after, rung } = through(town, shift({ food: 6 }, [who.id])), person = after.folk[who.id];
+    expect(rung.steps).toBe(0); expect(person).toMatchObject({ sure: true, wears: 1, did: { food: 1 } });
+    expect(strengthOf(after, person)).toBeCloseTo(before + LOVED + DRESSED);
+  });
+  it('move to what they love in the morning, when there is a place for them', () => {
+    const [a, b] = [lotIn(1), lotIn(1, 1)], town = crowd(5, [built(a, 'garden'), built(b, 'woodlot')]);
+    town.folk = town.folk.map(p => ({ ...p, sure: true, love: p.id < 2 ? 'wood' as const : p.id < 4 ? 'food' as const : 'build' as const, at: p.id < 2 ? a : p.id < 4 ? b : -1 }));
+    assign(town); expect(town.folk[0].at).toBe(a);
+    assign(town, true); expect(town.folk.slice(0, 4).map(p => p.at)).toEqual([b, b, a, a]);
+  });
+  it('make friends in their own line, one pair a night, and work better beside them', () => {
+    const { town, acts } = through(crowd(5, []), shift({ build: 2 }, [0, 2, 4], SHIFTS - 1)), pair = town.folk.filter(p => p.pal >= 0);
+    expect(acts.length).toBeGreaterThan(0); expect(pair).toHaveLength(2); expect(pair[0].pal).toBe(pair[1].id); expect(pair[0].id % 2).toBe(pair[1].id % 2);
+    expect(strengthOf(town, pair[0]) - strengthOf(town, { ...pair[0], pal: -1 })).toBeCloseTo(FRIEND);
+  });
+  it('who keep a house stay there, and it is kept best by someone who loves it', () => {
+    const lot = lotIn(1), town = crowd(9, [built(lot, 'tavern')]), keeper = keeperOf(town, 'tavern')!, as = (more: Partial<Person>) => keptBy({ ...town, folk: town.folk.map(p => (p === keeper ? { ...p, ...more } : p)) }, 'tavern');
+    expect([...crewOf(town, 0), ...crewOf(town, 1)]).not.toContain(keeper.id); expect(crewOf(town, 0).length + crewOf(town, 1).length).toBe(8);
+    expect([as({ sure: false }), as({ sure: true, love: 'care', wears: 1 }), as({ sure: true, love: 'care', wears: 2 })]).toEqual([1, 2, 3]);
+    expect(keptBy(town, 'school')).toBe(0);
+  });
+});
+
+describe('houses', () => {
+  const lot = lotIn(1), at = (kind: Kind, more: Partial<Town> = {}): Game => { const game = settle(newGame(7)), town = crowd(9, [built(lot, kind)], more); return { ...game, town, shift: lineUp(town, 3) }; };
+  it('are dreamed of as the town grows up', () => {
+    expect(wanted(crowd(5, []))).toEqual([]); expect(wanted(crowd(9, []))).toEqual(AGES[1].opens);
+    const village = crowd(14, [built(lotIn(1), 'tavern'), built(lotIn(1, 1), 'tailor')]); expect(AGES[ageOf(village)].name).toBe('Village'); expect(wanted(village)).toContain('school');
+  });
+  it('change the cards: a head start, sooner rewards, one more stock card, a wild card at dawn', () => {
+    expect(draw(at('garden')).run).toBe(0); expect(draw(at('tavern')).run).toBe(1);
+    expect(stepsOf(at('workshop').town)[0]).toBe(STREAK_STEPS[0] - 1); expect(pullsOf(at('clinic').town, 0)).toBe(pullsOf(at('garden').town, 0) + 1);
+    const night = { ...at('guild', { night: true }), queue: [shift({ food: 1 }, [0])] }; expect(work(night).wilds).toBe(night.wilds + 1);
+  });
+  it('teach, and dress people more finely', () => {
+    const { town } = through(crowd(9, [built(lot, 'school')]), shift({ build: 3 }, [0])); expect(Object.values(town.folk[0].did)).toEqual([2]);
+    const shop = crowd(9, [built(lot, 'tailor')], { night: true, store: { food: 60, wood: 60, stone: 0 } }); shop.folk = shop.folk.map(p => (p.id === 2 ? { ...p, sure: true, wears: 1 } : p));
+    const { town: next, ring } = labour(shop, shift({}, [0], SHIFTS)); expect(next.folk[2].wears).toBe(2); expect(ring.life.some(m => m.kind === 'dress' && m.who === 2)).toBe(true); expect(next.store.wood).toBeLessThan(60);
+  });
+});
+
+describe('master cards', () => {
+  const lots = [lotIn(1), lotIn(1, 1)];
+  /** A game whose line is all masters of one trade, so some of its cards are master cards. */
+  const masters = (kind: 'garden' | 'woodlot' | 'yard' | null, trade: Trade): Game => {
+    const town = crowd(9, kind ? [built(lots[0], kind)] : []), game = settle(newGame(7));
+    town.folk = town.folk.map(p => ({ ...p, did: { [trade]: SKILLS[MASTER - 1] } }));
+    const crew = crewOf(town, 0), loads = loadsOf(town, crew).filter(l => l.trade === trade);
+    return { ...game, town, run: 0, shift: { ...lineUp(town, 0), loads: [{ ...loads[0], share: 1 }] } };
+  };
+  it('come from the skill in the line, and from workplaces that have been raised', () => {
+    const plain = crowd(9, [built(lots[0], 'garden')]); expect(loadsOf(plain, [0, 1, 2, 3, 4, 5, 6, 7, 8]).every(l => !l.feats)).toBe(true);
+    const raised = crowd(9, [{ ...built(lots[0], 'garden'), level: 2 }]); expect(loadsOf(raised, [0, 1, 2, 3, 4, 5, 6, 7, 8]).find(l => l.trade === 'food')!.feats).toBeCloseTo(FEAT_EACH);
+    expect(masters(null, 'build').shift.loads[0].feats).toBe(FEAT_MOST);
+  });
+  it('pay for playing well', () => {
+    const of = (game: Game) => { const id = Array.from({ length: 400 }, (_, i) => i).find(i => { const t = tokenOf(game, i); return t.feat && t.n > 1; })!; return { id, n: tokenOf(game, id).n }; };
+    const crop = masters('garden', 'food'), c = of(crop); expect(worthOf(crop, c.id)).toBe(c.n); expect(worthOf({ ...crop, shift: { ...crop.shift, cards: 25 } }, c.id)).toBe(Math.round(c.n * 4));
+    const key = masters('yard', 'stone'), k = of(key); expect(worthOf({ ...key, run: 11 }, k.id)).toBe(k.n * 3); expect(worthOf(key, k.id)).toBeLessThan(k.n);
+    const joint = masters(null, 'build'), j = of(joint); expect(worthOf(joint, j.id)).toBe(j.n); expect(worthOf({ ...joint, shift: { ...joint.shift, after: 'build' } }, j.id)).toBe(j.n * 2);
+  });
+  it('fell a trunk onto the next column, and double the card it lands on', () => {
+    let game = masters('woodlot', 'wood');
+    for (let i = 0; i < 200; i++) {
+      const next = plays(game)[0]; if (!next) { game = turn(game); continue; }
+      const { id } = front(game.table, next.column)!, under = (front(game.table, next.column + 1) ?? front(game.table, next.column - 1))!.id, was = worthOf(game, under), after = play(game, next.column, next.seat);
+      if (tokenOf(game, id).feat) { expect(after.shift.felled).toContain(under); expect(worthOf(after, under)).toBe(was * (game.shift.felled?.includes(under) ? 1 : 2)); return; }
+      game = after;
+    }
+    throw new Error('no trunk came up');
   });
 });
 
@@ -191,8 +274,11 @@ describe('the whole game', () => {
     // A game from when every card rang the bell goes on in the same town, with a shift lined up.
     const { shift: _, queue: __, wilds: ___, ...old } = JSON.parse(JSON.stringify(game)); old.version = 1; for (const key of ['relics', 'cleared', 'trips', 'found', 'banked']) delete old.town[key]; old.town.folk.forEach((p: Record<string, unknown>) => { delete p.calling; delete p.level; delete p.gear; });
     const back = restore(JSON.stringify(old))!;
-    expect(back).toMatchObject({ version: 3, run: 0, queue: [], town: { day: game.town.day, store: game.town.store, folk: game.town.folk.map(p => ({ name: p.name, coat: p.coat, calling: p.calling, level: 1 })) } });
+    expect(back).toMatchObject({ version: 4, run: 0, queue: [], town: { day: game.town.day, store: game.town.store, folk: game.town.folk.map(p => ({ name: p.name, coat: p.coat, calling: p.calling, level: 1 })) } });
     expect(back.shift.crew.length).toBeGreaterThan(0); expect(ringOut(back).struck).toBe(1);
-    for (const broken of [null, '', '{', '{}', JSON.stringify({ ...game, version: 4 }), JSON.stringify({ ...game, town: { ...game.town, bell: 9 } }), JSON.stringify({ ...game, seats: [1] })]) expect(restore(broken)).toBeNull();
+    // One from before anyone knew what they loved keeps its town, its cards and whatever is still being worked off.
+    const last = JSON.parse(JSON.stringify(ringOut(game))); last.version = 3; last.queue.forEach((r: Record<string, unknown>) => { delete r.whole; }); last.town.folk.forEach((p: Record<string, unknown>) => { for (const key of ['love', 'sure', 'did', 'wears', 'pal']) delete p[key]; });
+    const kept = restore(JSON.stringify(last))!; expect(kept).toMatchObject({ version: 4, table: last.table, town: { places: game.town.places } }); expect(kept.town.folk.every(p => !p.sure && p.pal === -1 && !!p.love)).toBe(true); expect(settle(kept).queue).toEqual([]);
+    for (const broken of [null, '', '{', '{}', JSON.stringify({ ...game, version: 5 }), JSON.stringify({ ...game, town: { ...game.town, bell: 9 } }), JSON.stringify({ ...game, seats: [1] })]) expect(restore(broken)).toBeNull();
   });
 });

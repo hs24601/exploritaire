@@ -3,8 +3,9 @@ import * as THREE from 'three';
 import { ball, box, join, rod } from '../../furrow3d/engine/craft';
 import { TOOLS, cutout, facing, spot, type Tool } from '../../furrow3d/engine/kin';
 import { height } from '../../furrow3d/engine/land';
-import { CENTRE, GATE, type Good, type Kind, type Tile, type Trade } from '../rules/data';
+import { CENTRE, GATE, LOVES, isHouse, type Good, type Kind, type Tile, type Trade } from '../rules/data';
 import { BELL, placeAt, spotOf, tradeOf, type Act, type Person, type Town } from '../rules/town';
+import { HATS, SHIRTS } from './clothes';
 import { ROAD_IN } from './place';
 
 const MANY = 40, LOADS: Good[] = ['food', 'wood', 'stone'], KIT: Tool[] = ['hammer', 'axe', 'pickaxe', 'hoe'];
@@ -28,6 +29,7 @@ const STANDS: Partial<Record<Kind, [number, number][]>> = { garden: [[-0.62, 0.3
 class Someone {
   readonly at = new THREE.Vector3();
   heading = 0; speed = 0; stride = 0; steps: Step[] = []; busy = 0; tool: Tool | null = null; load: Good | null = null; aura = 0; pop = 0; /** Seconds of work still in hand at their post, and how long they will dance. */ labour = 0; joy = 0; /** How ready they are, 0 to 1, and how long they are still in a rush to get there. */ set = 0; off = 0; craft: { tool: Tool; hit: () => void } | null = null; rest = 2 + Math.random() * 4; readonly tempo = 1.25 + Math.random() * 0.35;
+  /** The hat they have on, if any. */ hat = '';
   post: Tile = [0, 0]; face: Tile = [...CENTRE];
   constructor(readonly who: Person, readonly slot: number, readonly tall: number) {}
 }
@@ -47,6 +49,9 @@ export function createCrowd(pictures: { hero: THREE.Texture; banks: THREE.Textur
   feet.renderOrder = 1; feet.layers.set(1);
   const loads = Object.fromEntries(LOADS.map(good => [good, pool(LOAD[good](), material, true)])) as Record<Good, THREE.InstancedMesh>;
   const tools = Object.fromEntries(KIT.map(tool => [tool, pool(TOOLS[tool]().scale(1.15, 1.15, 1.15), material, true)])) as Record<string, THREE.InstancedMesh>;
+
+  /** Two cuts of every hat: everyday, and fine. */
+  const hats = Object.fromEntries(LOVES.flatMap(love => [false, true].map(fine => [`${love}${+fine}`, pool(HATS[love](fine), material, true)]))) as Record<string, THREE.InstancedMesh>;
 
   let folk: Someone[] = [], town: Town | null = null, gathered = false, line: number[] = [], ready = 0, hurry = 1;
   const blocks: { x: number; z: number; r: number }[] = [];
@@ -68,6 +73,8 @@ export function createCrowd(pictures: { hero: THREE.Texture; banks: THREE.Textur
       const key = `${at}${builds}`, k = taken.get(key) ?? 0;
       taken.set(key, k + 1);
       one.face = spotOf(at);
+      // Whoever keeps a house waits at its door, looking out over the green.
+      if (!builds && isHouse(place.kind)) { one.post = beside(at, 0.32, 1.72); one.face = [CENTRE[0], CENTRE[1] + 3]; return; }
       const stands = !builds && STANDS[place.kind];
       if (stands) { const back = k >= stands.length ? 0.55 : 0; one.post = beside(at, stands[k % stands.length][0] + back, stands[k % stands.length][1] + back * 0.4); if (place.kind === 'garden') one.face = beside(at, stands[k % 2][0] + 0.42, stands[k % 2][1] + 0.36); return; }
       // Builders spread round the front of the site.
@@ -77,6 +84,13 @@ export function createCrowd(pictures: { hero: THREE.Texture; banks: THREE.Textur
   }
   const seat = (one: Someone, [x, z]: Tile) => { one.steps = []; one.load = null; one.at.set(x, height(x, z), z); one.heading = Math.atan2(one.face[0] - x, one.face[1] - z); };
 
+  /** Whoever knows what they love wears the hat and the shirt for it. */
+  function clothe(one: Someone) {
+    const { sure, love, wears, cat } = one.who, hat = sure && wears ? `${love}${+(wears > 1)}` : '', pack = packs[+cat];
+    if (hat === one.hat) return;
+    one.hat = hat;
+    if (hat) { pack.cloth.setXYZ(one.slot, ...SHIRTS[love]); pack.cloth.needsUpdate = true; }
+  }
   function join1(person: Person): Someone {
     const pack = packs[+person.cat], slot = pack.n++, tone = COATS[person.coat % COATS.length], one = new Someone(person, slot, person.cat ? 1.3 : 1.56);
     pack.coat.setXYZW(slot, ...tone); pack.cloth.setXYZ(slot, ...CLOTHS[person.id === 0 ? 0 : 1 + (person.id * 5 + person.coat) % (CLOTHS.length - 1)]);
@@ -89,6 +103,7 @@ export function createCrowd(pictures: { hero: THREE.Texture; banks: THREE.Textur
     if (folk.length > next.folk.length || folk.some((one, i) => one.who.cat !== next.folk[i].cat || one.who.coat !== next.folk[i].coat)) { folk = []; packs.forEach(pack => { pack.n = 0; }); fresh = false; }
     const known = folk.length;
     folk = next.folk.map((person, i) => { if (!folk[i]) return join1(person); (folk[i] as { who: Person }).who = person; return folk[i]; });
+    folk.forEach(clothe);
     gathered = next.night;
     post();
     folk.forEach((one, i) => {
@@ -137,7 +152,7 @@ export function createCrowd(pictures: { hero: THREE.Texture; banks: THREE.Textur
   const matrix = new THREE.Matrix4(), turn = new THREE.Quaternion(), tilt = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), side = new THREE.Vector3(1, 0, 0), size = new THREE.Vector3(1, 1, 1), at = new THREE.Vector3();
   function update(dt: number, now: number) {
     for (let i = waiting.length - 1; i >= 0; i--) if ((waiting[i].t -= dt) <= 0) waiting.splice(i, 1)[0].run();
-    const loaded: Record<string, number> = { food: 0, wood: 0, stone: 0, hammer: 0, axe: 0, pickaxe: 0, hoe: 0 };
+    const hatted: Record<string, number> = {}, loaded: Record<string, number> = { food: 0, wood: 0, stone: 0, hammer: 0, axe: 0, pickaxe: 0, hoe: 0 };
     folk.forEach((one, index) => {
       /* What next? */
       let step = one.steps[0];
@@ -195,9 +210,10 @@ export function createCrowd(pictures: { hero: THREE.Texture; banks: THREE.Textur
       pack.mesh.setMatrixAt(slot, matrix.makeTranslation(one.at.x, one.at.y - 0.035 * tall + hop, one.at.z));
       feet.setMatrixAt(index, matrix.makeTranslation(one.at.x, one.at.y + 0.035, one.at.z));
       turn.setFromAxisAngle(up, one.heading);
+      const lift = one.who.cat ? 0.56 : 0.78;
+      if (one.hat) { const n = hatted[one.hat] ?? 0; hatted[one.hat] = n + 1; hats[one.hat].setMatrixAt(n, matrix.compose(at.set(one.at.x, one.at.y + tall * (lift - 0.045) * (1 - squash) + hop, one.at.z), turn, size)); }
       if (one.load) {
-        const lift = one.who.cat ? 0.56 : 0.78;
-        loads[one.load].setMatrixAt(loaded[one.load]++, matrix.compose(at.set(one.at.x, one.at.y + tall * lift + hop, one.at.z), turn, size));
+        loads[one.load].setMatrixAt(loaded[one.load]++, matrix.compose(at.set(one.at.x, one.at.y + tall * lift + hop + (one.hat ? 0.12 : 0), one.at.z), turn, size));
       } else if ((one.set > 0.3 || one.tool && (one.busy > 0 || one.labour > 0)) && !walking) {
         if (one.set > 0.3) one.tool = toolOf(one);
         const t = 1 - one.busy, bent = one.set > 0.3 ? -1.2 * one.set + Math.sin(now * 3.4 + index) * 0.06 : t < 0.16 ? -1.5 * (t / 0.16) : t < 0.3 ? -1.5 + 3 * ((t - 0.16) / 0.14) ** 2 : 1.5 - 1.2 * Math.min(1, (t - 0.3) / 0.6);
@@ -207,10 +223,10 @@ export function createCrowd(pictures: { hero: THREE.Texture; banks: THREE.Textur
     });
     for (const pack of packs) { pack.mesh.count = pack.n; pack.mesh.instanceMatrix.needsUpdate = pack.frame.needsUpdate = pack.body.needsUpdate = true; }
     feet.count = folk.length; feet.instanceMatrix.needsUpdate = true;
-    for (const [name, mesh] of [...Object.entries(loads), ...Object.entries(tools)]) { mesh.count = loaded[name]; mesh.visible = mesh.count > 0; if (mesh.count) mesh.instanceMatrix.needsUpdate = true; }
+    for (const [name, mesh] of [...Object.entries(loads), ...Object.entries(tools), ...Object.entries(hats)]) { mesh.count = loaded[name] ?? hatted[name] ?? 0; mesh.visible = mesh.count > 0; if (mesh.count) mesh.instanceMatrix.needsUpdate = true; }
   }
   const swing = (one: Someone, to: number, k: number) => { const d = to - one.heading; one.heading += Math.atan2(Math.sin(d), Math.cos(d)) * Math.min(1, k); };
-  return { group, sync, act, lineUp, nod, rouse, update, cheer() { folk.forEach((one, i) => waiting.push({ t: i * 0.03, run: () => { one.pop = 1; one.aura = 1; } })); }, where: (id: number) => folk[id]?.at };
+  return { group, sync, act, lineUp, nod, rouse, update, cheer() { folk.forEach((one, i) => waiting.push({ t: i * 0.03, run: () => { one.pop = 1; one.aura = 1; } })); }, hop(id: number) { const one = folk[id]; if (one) { one.pop = 1; one.aura = 1; } }, where: (id: number) => folk[id]?.at };
 }
 
 const LOAD: Record<Good, () => THREE.BufferGeometry> = {

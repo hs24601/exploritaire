@@ -258,6 +258,11 @@ export function createStage(canvas: HTMLCanvasElement, pictures: Pictures, level
       crowd.act(act);
       if (act.deed === 'haul' && act.good === 'food') { const stood = built.get(act.lot); if (stood) stood.grown = Math.min(stood.grown, 0.7); }
     }
+    // Someone has found what they love, or has something new to wear, or a new friend: a little light where they stand.
+    if (ring !== 'quiet') ring.life.forEach(({ who, kind, n }, i) => later(0.25 + i * 0.22, () => {
+      const colours = kind === 'pal' ? ['#ff9ab8', '#ffd0dc', '#fff3dc'] : kind === 'skill' ? ['#ffd76a', '#fff6d8'] : RAINBOW;
+      for (const id of kind === 'pal' ? [who, n] : [who]) { const at = crowd.where(id); if (!at) continue; crowd.hop(id); sparks.burst('spark', at.x, at.y + 1.5, at.z, { n: kind === 'love' ? 18 : 9, colours, size: [0.12, 0.28], speed: 1.1, up: 1.7, spread: 0.35, fall: 1.4, life: [0.7, 1.4] }); }
+    }));
     const opening = next.places.filter(p => p.done && before!.places.some(o => o.lot === p.lot && !o.done));
     for (const { lot } of opening) {
       const [x, z] = spotOf(lot), y = height(x, z);

@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, useRef } from 'react';
 import { Pin, useScene } from '../../furrow3d/Scene';
 import { useLook } from '../../furrow3d/useLook';
 import { setDropResolver } from '../../village/ui/drag';
-import { NEIGHBOURS, PLANS, TRADES, powerOf, type Kind } from '../rules/data';
+import { NEIGHBOURS, PLANS, TRADES, type Kind } from '../rules/data';
 import { BELL, hears, placeAt, planOf, sites, spotOf, type Ring, type Tally, type Town } from '../rules/town';
 import { createStage, loadPictures } from '../world/stage';
 import { Glyph } from './bits';
@@ -18,7 +18,7 @@ function worth(town: Town, kind: Kind, lot: number): { heard: boolean; more: str
   return { heard, more: kind === 'kitchen' ? beside(count(k => k === 'garden'), 'garden') : kind === 'garden' && count(k => k === 'kitchen') ? 'Kitchen doubles it' : kind === 'chime' ? `${count(k => k !== 'chime')} next door hear it` : '' };
 }
 
-export function World({ town, ring, rings, line, cards, got, run, struck, tone, crew, planning, over }: { town: Town; ring: Ring | null; rings: number; /** Who is waiting for the bell. */ line: number[]; cards: number; /** What the cards have brought so far. */ got: Tally; run: number; struck: number; tone: number; /** Who has just been rung for. */ crew: number[]; planning: Kind | null; over: number }) {
+export function World({ town, ring, rings, line, cards, got, power, struck, tone, crew, planning, over }: { town: Town; ring: Ring | null; rings: number; /** Who is waiting for the bell. */ line: number[]; cards: number; /** What the cards have brought so far. */ got: Tally; /** How strong the streak is. */ power: number; struck: number; tone: number; /** Who has just been rung for. */ crew: number[]; planning: Kind | null; over: number }) {
   const host = useRef<HTMLElement>(null), canvas = useRef<HTMLCanvasElement>(null), latest = useRef(town);
   latest.current = town;
   const { scene: stage, trouble, round } = useScene(host, canvas, async (drawing, level, calm) => {
@@ -34,8 +34,8 @@ export function World({ town, ring, rings, line, cards, got, run, struck, tone, 
   useLayoutEffect(() => {
     const trade = TRADES.find(t => got[t] > had.current[t]); had.current = got; if (trade) stage?.nod(trade);
     if (rung.current !== struck) { rung.current = struck; stage?.strike(tone, crew); }
-    stage?.wind(line, cards, powerOf(run));
-  }, [stage, line.join(), cards, run, struck]);
+    stage?.wind(line, cards, power);
+  }, [stage, line.join(), cards, power, struck]);
   useLayoutEffect(() => { stage?.plan(planning, over); }, [stage, planning, over, town]);
   useEffect(() => { const el = canvas.current; return el ? setDropResolver(el, (x, y) => { const box = el.getBoundingClientRect(); return { drop: 'town', index: stage?.lotAt(x - box.left, y - box.top) ?? -1 }; }) : undefined; }, [stage]);
   const looking = useLook(stage?.view);

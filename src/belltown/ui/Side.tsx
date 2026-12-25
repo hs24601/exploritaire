@@ -8,7 +8,7 @@ import { Count, Glyph, GoodArt, PlanArt, TRADE_NAMES, TradeArt } from './bits';
 /** Everything the cards of this shift have given its line to do. The bar is what is left of the shift at work. */
 export function Tokens({ shift, left }: { shift: Shift; left: number }) {
   const shown = TRADES.filter(trade => shift.got[trade] > 0 || shift.loads.some(load => load.trade === trade));
-  return <ul className="fw-now bt-got" aria-label="Collected for the next shift">
+  return <ul className={`fw-now bt-got${shown.length > 3 ? ' is-many' : ''}`} aria-label="Collected for the next shift">
     {shown.map(trade => <li key={trade} data-trade={trade} title={`${shift.got[trade]} ${TRADE_NAMES[trade]}`}><TradeArt trade={trade} /><Count n={shift.got[trade]} /></li>)}
     <i className="bt-left" style={{ scale: `${left} 1` }} />
   </ul>;
