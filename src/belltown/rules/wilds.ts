@@ -89,6 +89,8 @@ export const FOE_HP = 0.24;
 export const STEEP = 1.85;
 export const FOE_HURT = 0.2;
 export const STERN = 2.3;
+/** How much of a blow that was met in full goes back to whoever dealt it. */
+export const RIPOSTE = 1;
 export const FOE_XP = 5;
 /** A streak of the party's that reaches its second step breaks a foe: it loses the move it was about to make, and takes this much more until it is up again. The move after that cannot be broken, so guards still count. */
 export const REELING = 1.5;

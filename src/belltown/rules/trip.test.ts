@@ -6,7 +6,7 @@ import { depart, draw, newGame, onward, play, plays, ringOut, suited, tokenOf, t
 import { front } from '../../hollow/rules/table';
 import { assign, home, none, someone, type Town } from './town';
 import { artOf, blowOf, canGo, comeHome, emptyPot, fit, healthOf, knows, levelOf, march, might, moving, partySize, reachable, setOut, sound, standing, threat, tierAt, volunteers, type Beat, type Foe, type Trip } from './trip';
-import { ARMS, CALLINGS, FILLS, FOES, HOLD, LEARNS, PARTY, PLACES, REEL_BEATS, REELING, RIGHT, ROLES, ROUND, STAR_LEVELS, STAY, WILDS, xpFor } from './wilds';
+import { ARMS, CALLINGS, FILLS, FOES, HOLD, LEARNS, PARTY, PLACES, REEL_BEATS, REELING, RIGHT, RIPOSTE, ROLES, ROUND, STAR_LEVELS, STAY, WILDS, xpFor } from './wilds';
 
 /** A game a few days on: eight live here, so a full party can go. */
 const begun = (seed: number): Game => { const game = newGame(seed), town = { ...game.town, folk: [...game.town.folk] }; while (town.folk.length < 8) town.folk.push(someone(town, town.folk.length)); return { ...game, town }; };
@@ -78,6 +78,10 @@ describe('a fight', () => {
     const { trip, town } = facing(), met = { ...trip, foes: [foe('slime', 900, { wait: 1 })] }, open = round(met, town, {}), shut = round(met, town, { shield: 999 }), lost = (end: typeof open) => end.trip.party.reduce((n, f) => n + f.max - f.hp, 0);
     expect(threat(met).hurt).toBeGreaterThan(0); expect(lost(open)).toBeGreaterThan(0); expect(lost(shut)).toBe(0);
     const front = open.beats.find(b => b.kind === 'blow') as Extract<Beat, { kind: 'blow' }>; expect(town.folk[open.trip.party[front.to].id].calling).toBe('guard'); expect(front.n).toBe(blowOf(met, met.foes[0]));
+  });
+  it('sends a blow that was met in full back to whoever dealt it, and no other', () => {
+    const { trip, town } = facing(), met = { ...trip, foes: [foe('slime', 9000, { wait: 1 })] }, blow = blowOf(met, met.foes[0]), hits = (shield: number) => march(sound(met, town, { ...none(), shield }, 0), town).beats.filter(b => b.kind === 'hit');
+    expect(hits(blow)).toMatchObject([{ foe: 0, n: Math.round(blow * RIPOSTE) }]); expect(town.folk[trip.party[(hits(blow)[0] as { who: number }).who].id].calling).toBe('guard'); expect(hits(blow - 1)).toEqual([]);
   });
   it('breaks the move that is about to land, and what is off its feet takes more; then it has to land one before it can be broken again', () => {
     const { trip, town } = facing(), met = { ...trip, foes: [foe('slime', 9000, { wait: 2 })] }, plain = round(met, town, { sword: 300 }), broken = round(met, town, { sword: 300 }, 5), blows = (end: typeof plain) => end.beats.filter(b => b.kind === 'blow').length;

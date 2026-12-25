@@ -5,7 +5,7 @@ import { FEAT_MOST, FULL, GOODS, LOVED, type Good } from './data';
 import { dressedFor, keeps, keptBy, practise, type Moment } from './folk';
 import { home, someone, type Load, type Person, type Tally, type Town } from './town';
 import type { Trick } from './tricks';
-import { ARMS, CHARMS, FILLS, FOES, FOE_HP, FOE_HURT, FOE_XP, GETS_UP, HOLD, KEPT, KNOWN, LEARNS, METALS, PAIR, PARTY, PARTY_PULLS, PER_ARM, PER_COAT, PER_LEVEL, PLACES, PROWESS, REELING, REEL_BEATS, ROLES, ROUND, SPRING, STAR_LEVELS, STAY, STEEP, STERN, STROLL, WEAPONS, WILDS, xpFor, type Arm, type Art, type Charm, type FoeKind, type Move, type PlaceId, type RoomKind } from './wilds';
+import { ARMS, CHARMS, FILLS, FOES, FOE_HP, FOE_HURT, FOE_XP, GETS_UP, HOLD, KEPT, KNOWN, LEARNS, METALS, PAIR, PARTY, PARTY_PULLS, PER_ARM, PER_COAT, PER_LEVEL, PLACES, PROWESS, REELING, REEL_BEATS, RIPOSTE, ROLES, ROUND, SPRING, STAR_LEVELS, STAY, STEEP, STERN, STROLL, WEAPONS, WILDS, xpFor, type Arm, type Art, type Charm, type FoeKind, type Move, type PlaceId, type RoomKind } from './wilds';
 
 export interface Gear { arm: number; coat: number; charm: Charm | '' }
 /** fuel: the flames their own art has to burn. cuts: the swords they were dealt this round. */
@@ -238,13 +238,16 @@ function blow(now: Now, foe: Foe, at: number) {
   const { trip, beats } = now, { verb } = moveOf(foe), n = blowOf(trip, foe), up = trip.party.flatMap((f, i) => (f.down ? [] : [i]));
   if (verb === 'bind') { trip.binds = Math.min(3, trip.binds + n); beats.push({ kind: 'blow', foe: at, verb, to: -1, n, soaked: 0 }); return; }
   if (verb === 'sap') { const f = trip.party.reduce((most, one) => (one.fuel > most.fuel ? one : most)), lost = Math.min(f.fuel, n); f.fuel -= lost; beats.push({ kind: 'blow', foe: at, verb, to: -1, n: lost, soaked: 0 }); return; }
+  let hit = 0;
   // A strike goes to the shield if one is standing, otherwise to whoever is in front.
   for (const i of verb === 'strike' ? [up.find(i => now.by(trip.party[i].id).calling === 'guard') ?? up[0]] : up) {
     const f = trip.party[i], soaked = Math.min(trip.pot.shield, n), lost = Math.min(f.hp, n - soaked);
-    trip.pot.shield -= soaked; f.hp -= lost; f.down = f.hp <= 0;
+    trip.pot.shield -= soaked; f.hp -= lost; f.down = f.hp <= 0; hit += lost;
     beats.push({ kind: 'blow', foe: at, verb, to: i, n: lost, soaked, fell: f.down });
   }
-  if (trip.party.every(f => f.down)) { trip.stage = 'fell'; beats.push({ kind: 'fell' }); }
+  if (trip.party.every(f => f.down)) { trip.stage = 'fell'; beats.push({ kind: 'fell' }); return; }
+  // Met in full, it goes back where it came from.
+  if (!hit) hurt(now, up.find(i => now.by(trip.party[i].id).calling === 'guard') ?? up[0], at, n * RIPOSTE);
 }
 
 /** The room is quiet: everyone gets up, learns something, and picks up what is there. What was left of the cards is not wasted: it goes into the sacks. */

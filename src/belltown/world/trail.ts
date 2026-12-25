@@ -266,7 +266,7 @@ export function createTrail({ pictures, sky, trees, timber, stonework, lamps, sp
         for (let more = beats[i + 1]; more && (beat.kind === 'art' ? more.kind === 'break' || ((more.kind === 'hit' || more.kind === 'mend' || more.kind === 'guard') && more.who === who) : more.kind === 'hit' && more.who === who); more = beats[i + 1]) { came.push(more); i++; }
         later(t, () => strike(who, beat.kind === 'art' ? beat : null, came, next, town)); t += beat.kind === 'art' ? 0.2 : 0.16; continue;
       }
-      if (beat.kind === 'blow') { const all = [beat]; for (let more = beats[i + 1]; more?.kind === 'blow' && more.foe === beat.foe; more = beats[i + 1]) { all.push(more); i++; } later(t, () => blow(beat.foe, all)); t += 0.18; continue; }
+      if (beat.kind === 'blow') { const all = [beat]; for (let more = beats[i + 1]; more?.kind === 'blow' && more.foe === beat.foe; more = beats[i + 1]) { all.push(more); i++; } later(t, () => blow(beat.foe, all)); t += beats[i + 1]?.kind === 'hit' ? 0.62 : 0.18; continue; } // What is turned back goes back once it has landed.
       if (beat.kind === 'clear') t += 0.45;
       later(t, () => show(beat, next, town)); t += beat.kind === 'clear' ? 0.5 : beat.kind === 'level' ? 0.16 : beat.kind === 'gear' || beat.kind === 'loot' ? 0.34 : 0.12;
     }

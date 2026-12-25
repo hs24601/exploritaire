@@ -27,7 +27,7 @@ function Over({ stage, trip, foe }: { stage: Stage | null; trip: Trip; foe: numb
   const el = useRef<HTMLDivElement>(null), one = trip.foes[foe], move = moveOf(one), n = blowOf(trip, one);
   useLayoutEffect(() => (stage && el.current ? stage.pinFoe(el.current, foe) : undefined), [stage, foe, trip.room, trip.seed]);
   return <div ref={el} className={`f3-pin bt-over${FOES[one.kind].boss ? ' is-boss' : ''}`}><div><span className="bt-hp" role="img" aria-label={`${FOES[one.kind].name}: ${one.hp} of ${one.max}`}><i style={{ width: `${one.hp / one.max * 100}%` }} /><b>{one.hp}</b></span>
-    <span className={`bt-next is-${one.reeling ? 'none' : move.verb}`} title={one.reeling ? 'Broken: it loses this move' : `Next it ${TELLS[move.verb]}: ${n}`}><Glyph name={one.reeling ? 'break' : move.verb} />{!one.reeling && n}</span></div></div>;
+    <span className={`bt-next is-${one.reeling ? 'none' : move.verb}`} title={one.reeling ? 'Broken: it loses this move' : `Next it ${TELLS[move.verb]}: ${n}${move.verb === 'strike' || move.verb === 'slam' ? '. Met in full by shields, it goes back' : ''}`}><Glyph name={one.reeling ? 'break' : move.verb} />{!one.reeling && n}</span></div></div>;
 }
 /** Over one of the party: how they are holding up. */
 function Holding({ stage, trip, town, who }: { stage: Stage | null; trip: Trip; town: Town; who: number }) {
