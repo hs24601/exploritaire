@@ -11,18 +11,18 @@ export const LAMPS: Tile[] = [[24, 5], [19, 5], [13, 5], [5, 3], [28, 5]];
 type Piece = THREE.BufferGeometry;
 interface Plan { pieces: Piece[]; /** Lit from inside after dark. */ glass?: Piece; lights: [x: number, y: number, z: number, reach: number][]; smoke?: [number, number, number] }
 
-const shingles = (wide: number, long: number, rows: number, hex: string[], r = stream(3)) => {
+export const shingles = (wide: number, long: number, rows: number, hex: string[], r = stream(3)) => {
   const parts: Piece[] = [], n = Math.round(wide / 0.2);
   for (let j = 0; j < rows; j++) for (let i = 0; i < n; i++) parts.push(box(wide / n * 0.96, 0.035, long / rows * 1.35, r.pick(hex), { turn: [0.09, r.between(-0.03, 0.03), 0], move: [(i + 0.5 + (j % 2) * 0.3) / n * wide - wide / 2 - 0.02, 0.02 + r.next() * 0.012, (j + 0.5) / rows * long - long / 2] }));
   return join(parts);
 };
 /** Two slopes meeting at a ridge that runs east to west. */
-const roof = (wide: number, half: number, pitch: number, y: number, hex: string[]) => [
+export const roof = (wide: number, half: number, pitch: number, y: number, hex: string[]) => [
   shingles(wide, half, 4, hex).rotateX(pitch).translate(0, y - Math.sin(pitch) * half / 2, Math.cos(pitch) * half / 2),
   shingles(wide, half, 4, hex, stream(8)).rotateX(pitch).translate(0, y - Math.sin(pitch) * half / 2, Math.cos(pitch) * half / 2).rotateY(Math.PI),
   box(wide + 0.04, 0.07, 0.1, DARK, { move: [0, y + 0.02, 0] }),
 ];
-const flowers = (spots: [number, number, number][], size = 0.05) => spots.flatMap(([x, y, z], i) => [ball(size, ['#f39ab8', '#fff3dc', '#f6c63c', '#a995f5'][i % 4], { move: [x, y, z] }, 1), ball(size * 1.5, GREEN, { move: [x + 0.03, y - 0.05, z - 0.02], scale: [1, 0.6, 1] }, 1)]);
+export const flowers = (spots: [number, number, number][], size = 0.05) => spots.flatMap(([x, y, z], i) => [ball(size, ['#f39ab8', '#fff3dc', '#f6c63c', '#a995f5'][i % 4], { move: [x, y, z] }, 1), ball(size * 1.5, GREEN, { move: [x + 0.03, y - 0.05, z - 0.02], scale: [1, 0.6, 1] }, 1)]);
 
 const PLANS: Record<ProjectId, () => Plan> = {
   burrow: () => {

@@ -25,7 +25,11 @@ export const U = {
   uStreak: { value: 0 },
   uStreakColour: { value: new THREE.Color(1, 0.8, 0.4) },
   /** A ring of light running out over the ground: x, z, how far it has gone, how bright it still is. */
-  uPulse: { value: new THREE.Vector4(0, 0, 0, 0) }, uPulseColour: { value: new THREE.Color(1, 1, 1) },
+  uPulse: { value: [0, 1, 2].map(() => new THREE.Vector4(0, 0, 0, 0)) }, uPulseColour: { value: [0, 1, 2].map(() => new THREE.Color(1, 1, 1)) },
+  /** A standing line on the ground: x, z, how far out it lies, how bright it is. */
+  uLine: { value: new THREE.Vector4(0, 0, 0, 0) },
+  /** Ground worn bare since the page opened, and where that picture lies: x, z, and one over its width. */
+  uTrod: { value: null as THREE.Texture | null }, uTrodAt: { value: new THREE.Vector3(0, 0, 0) },
   uWaveGlow: { value: 0 },
   uPaint: { value: null as THREE.Texture | null },
 };
@@ -33,14 +37,16 @@ export const readyPaint = () => { U.uPaint.value ??= paintTexture(); };
 
 export const COMMON = /* glsl */`
 uniform float uTime, uWind, uSpring, uNext, uAir, uMist, uWet, uNight, uStreak, uWaveGlow;
-uniform vec4 uWave, uPulse;
-uniform vec3 uPulseColour, uStreakColour;
+uniform vec4 uWave, uLine, uPulse[3];
+uniform vec3 uPulseColour[3], uStreakColour, uTrodAt;
+uniform sampler2D uTrod;
 uniform vec3 uSun, uSunColour, uZenith, uHorizon, uGlow, uHero, uFocus;
 uniform sampler2D uPaint;
 float springAt(vec2 p) {
   float edge = uWave.z + (texture2D(uPaint, p * .045).r - .5) * 5.;
   return mix(uSpring, uNext, 1. - smoothstep(edge - uWave.w, edge, distance(p, uWave.xy)));
 }
+float trodAt(vec2 p) { vec2 q = (p - uTrodAt.xy) * uTrodAt.z; return uTrodAt.z > 0. ? texture2D(uTrod, q).r * step(abs(q.x - .5), .5) * step(abs(q.y - .5), .5) : 0.; }
 // Snow lies longest in patches; up is how flat the surface is.
 float snowAt(vec2 p, float up) {
   float s = springAt(p);
@@ -52,8 +58,8 @@ float snowAt(vec2 p, float up) {
 vec3 stirred(vec2 p) {
   float n = texture2D(uPaint, p * .4 + uTime * .02).g, d = distance(p, uWave.xy) - uWave.z - (texture2D(uPaint, p * .045).r - .5) * 5.;
   vec3 c = vec3(1., .86, .42) * uWaveGlow * exp(-d * d * (d > 0. ? 1.6 : .22)) * (.3 + n * 1.1);
-  float r = distance(p, uPulse.xy) - uPulse.z;
-  c += uPulseColour * uPulse.w * exp(-r * r * (r > 0. ? 14. : 2.6)) * (.35 + n);
+  for (int i = 0; i < 3; i++) if (uPulse[i].w > 0.) { float r = distance(p, uPulse[i].xy) - uPulse[i].z; c += uPulseColour[i] * uPulse[i].w * exp(-r * r * (r > 0. ? 14. : 2.6)) * (.35 + n); }
+  if (uLine.w > 0.) { float r = distance(p, uLine.xy) - uLine.z + (n - .5) * .35; c += uStreakColour * uLine.w * exp(-r * r * 22.) * (.25 + n * 1.5); }
   float near = distance(p, uHero.xz);
   return c + uStreakColour * uStreak * uStreak * exp(-near * near * .22) * .16 * (.5 + n);
 }

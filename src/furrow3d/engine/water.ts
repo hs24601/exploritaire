@@ -1,8 +1,7 @@
 // The pond, the brook and the falls.
 import * as THREE from 'three';
 import { Reflector } from 'three/addons/objects/Reflector.js';
-import { POND } from '../../furrow/rules/data';
-import { BROOK, WATER, height } from './land';
+import { WATER, ground, height } from './land';
 import { smooth } from './noise';
 import { COMMON, SHOWN, U } from './shared';
 
@@ -32,7 +31,7 @@ const surface = (plain: boolean) => /* glsl */`
 export function createWater(mirror: boolean, plain: boolean) {
   const RING = plain ? 4 : RINGS, group = new THREE.Group(), rings = Array.from({ length: RING }, () => new THREE.Vector3(0, 0, -99));
   const position: number[] = [], deep: number[] = [], run: number[] = [], index: number[] = [];
-  const cols = 72, rows = 44, x0 = POND.x - 6.4, z0 = POND.y - 4, w = 12.8, d = 8;
+  const POND = ground.pond, cols = 72, rows = 44, x0 = POND.x - 6.4, z0 = POND.y - 4, w = 12.8, d = 8;
   for (let j = 0; j <= rows; j++) for (let i = 0; i <= cols; i++) {
     const x = x0 + (i / cols) * w, z = z0 + (j / rows) * d;
     position.push(x, WATER, z); deep.push(WATER - height(x, z)); run.push(0);
@@ -42,7 +41,7 @@ export function createWater(mirror: boolean, plain: boolean) {
     if (Math.max(deep[a], deep[a + 1], deep[b], deep[b + 1]) > -0.06) index.push(a, b, a + 1, b, b + 1, a + 1);
   }
   // The brook is a ribbon laid along its bed, steepening into the falls.
-  const course = new THREE.CatmullRomCurve3([[40.4, 2.6], ...BROOK].map(([x, z]) => new THREE.Vector3(x, 0, z))), long = 60, across = 6, side = new THREE.Vector3(), here = new THREE.Vector3();
+  const course = new THREE.CatmullRomCurve3([[ground.brook[0][0] + 0.8, ground.brook[0][1] - 0.8], ...ground.brook].map(([x, z]) => new THREE.Vector3(x, 0, z))), long = 60, across = 6, side = new THREE.Vector3(), here = new THREE.Vector3();
   const start = position.length / 3;
   let level = WATER;
   const levels: number[] = [];
@@ -122,5 +121,5 @@ export function createWater(mirror: boolean, plain: boolean) {
   const ripple = (x: number, z: number) => rings[next++ % RING].set(x, z, U.uTime.value);
   /** Refresh the reflection every nth frame; 0 leaves the pond with only sky. */
   const reflect = (n: number) => { if (n === every) return; every = n; const { uMirror } = (mesh.material as THREE.ShaderMaterial).uniforms; uMirror.value = +(mirror && n > 0); };
-  return { group, ripple, reflect, falls: new THREE.Vector3(38.1, WATER + 0.5, 4.2), shore: (x: number, z: number) => smooth(0, 0.4, WATER - height(x, z)) };
+  return { group, ripple, reflect, falls: new THREE.Vector3(...ground.falls), shore: (x: number, z: number) => smooth(0, 0.4, WATER - height(x, z)) };
 }

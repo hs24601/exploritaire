@@ -5,7 +5,22 @@ import { bumps, clamp, layered, ridged, smooth } from './noise';
 import { shape } from './quality';
 import { paint } from './shared';
 
-type Point = [number, number];
+export type Point = [number, number];
+/** One place the engine can draw: what is particular to it. Everything else here is shared. */
+export interface Ground {
+  lanes: Point[][];
+  pond: { x: number; y: number; rx: number; ry: number };
+  /** From the falls down to the pond. */
+  brook: Point[]; falls: [number, number, number];
+  /** Where the lanes dip and the ground is worn. */
+  worn: [x0: number, z0: number, x1: number, z1: number];
+  /** Where grass and flowers grow. */
+  meadow: { x0: number; x1: number; z0: number; z1: number };
+  /** Hills and cliffs, on top of the gentle roll already in y. */
+  rise(x: number, z: number, y: number): number;
+  /** Bare ground apart from the lanes. rough is a slow noise about zero, for uneven edges. */
+  bare(x: number, z: number, rough: number): { dirt: number; soil: number; stone: number };
+}
 const PATHS: Point[][] = [
   [[2.6, 4.2], [7, 4.05], [12, 4.15], [18, 3.95], [24, 4.1], [31.6, 4]], [[11, 2.6], [11, 5.6]], [[6.4, 4.2], [6.2, 7], [4, 9.6], [3, 11.6]],
   [[17.8, 4], [18, 7], [17.6, 10], [15.5, 11.8], [12, 12]], [[23, 4.2], [22.6, 6], [22, 9.3]], [[23, 5.6], [25.4, 5.9], [30.2, 5.9]], [[17.8, 9.6], [19.6, 10.2]],
@@ -19,47 +34,64 @@ const along = (x: number, z: number, path: Point[]) => {
   }
   return best;
 };
-export const roadGap = (x: number, z: number) => PATHS.reduce((best, path) => Math.min(best, along(x, z, path)), 99);
+const slope = (x: number, z: number, y: number, edge: { north: number; west: number; east: number; south: number }) => {
+  const wild = layered(x * 0.09, z * 0.09, 4, 13), south = smooth(13.5, 30, z);
+  // A wooded ridge to the north, and a drop behind it, so the mountains stand clear.
+  return y + edge.north * (1.3 + wild * 2.6) - smooth(-9, -24, z) * 7 + edge.west * (1.2 + wild * 5) + edge.east * (2 + wild * 5) - Math.max(south, edge.south) * (0.8 - wild * 1.2);
+};
+export const FURROW: Ground = {
+  lanes: PATHS, pond: POND, brook: [[39.6, 3.4], [37.4, 4.6], [35.6, 6.6], [33.6, 7.6], [31, 8.4]], falls: [38.1, 0.3, 4.2],
+  worn: [1, 1, 33, 14], meadow: { x0: -9, x1: 43, z0: -5, z1: 24 },
+  rise(x, z, y) {
+    y = slope(x, z, y, { north: smooth(0.9, -5.5, z), west: smooth(-0.5, -13, x), east: smooth(34.6, 46, x), south: 0 });
+    // Cliffs above the quarry and the falls.
+    y += smooth(0.5, -1.6, z + (layered(x * 0.5, 3, 2, 6) - 0.5) * 1.6) * smooth(22, 25, x) * smooth(48, 38, x) * 2.6;
+    y += smooth(37.4, 39.4, x + (layered(z * 0.6, 1, 2, 9) - 0.5)) * smooth(12, 7, z) * smooth(48, 42, x) * 2.4;
+    // The field is nearly flat.
+    const field = smooth(-0.6, 0.5, Math.min(x - 7.3, 15.7 - x, z - 5.35, 8.65 - z));
+    return y * (1 - field * 0.85) - 0.02 * field;
+  },
+  bare: (x, z, rough) => ({
+    dirt: Math.max(smooth(0, 0.5, 1 - Math.hypot((x - 12) / 4.4, (z - 11.8) / 1.6) + rough * 0.5) * 0.55, smooth(0, 0.5, 1 - Math.hypot((x - 19.4) / 2.6, (z - 9.7) / 1.5) + rough * 0.5) * 0.7),
+    soil: smooth(-0.18, 0.16, Math.min(x - 7.3, 15.7 - x, z - 5.35, 8.65 - z) + rough * 0.3),
+    stone: smooth(-0.5, 0.9, Math.min(x - 23.8, 34.5 - x, 3.5 - z) + rough * 1.6),
+  }),
+};
+/** The place being drawn. A page picks it once, before anything is built. */
+export let ground = FURROW;
+export const setGround = (next: Ground) => { ground = next; };
+export { slope };
+export const roadGap = (x: number, z: number) => ground.lanes.reduce((best, path) => Math.min(best, along(x, z, path)), 99);
 /** 1 in the middle of the pond, 0 at its edge, less on land. */
-export const pondDepth = (x: number, z: number) => 1 - Math.hypot((x - POND.x) / (POND.rx + 0.35), (z - POND.y) / (POND.ry + 0.35)) + (layered(x * 0.6, z * 0.6, 2, 41) - 0.5) * 0.16;
+export const pondDepth = (x: number, z: number) => 1 - Math.hypot((x - ground.pond.x) / (ground.pond.rx + 0.35), (z - ground.pond.y) / (ground.pond.ry + 0.35)) + (layered(x * 0.6, z * 0.6, 2, 41) - 0.5) * 0.16;
 export const WATER = -0.2;
-/** The brook that feeds the pond, from the falls on the east cliff. */
-export const BROOK: Point[] = [[39.6, 3.4], [37.4, 4.6], [35.6, 6.6], [33.6, 7.6], [31, 8.4]];
+/** How far east of the pond's middle the brook runs. */
+const BANK = 3;
 
 export interface Cover { dirt: number; soil: number; stone: number; sand: number }
 const BARE: Cover = { dirt: 0, soil: 0, stone: 0, sand: 0 };
 export function cover(x: number, z: number): Cover {
-  if (x < -1 || x > 42 || z < -7 || z > 16) return BARE;
+  if (x < -1 || x > 42 || z < -7 || z > 21) return BARE;
   const rough = layered(x * 0.8, z * 0.8, 3, 5) - 0.5;
   const road = smooth(0, 0.42, 0.62 + rough * 0.5 - roadGap(x, z));
-  const fair = smooth(0, 0.5, 1 - Math.hypot((x - 12) / 4.4, (z - 11.8) / 1.6) + rough * 0.5) * 0.55;
-  const yard = smooth(0, 0.5, 1 - Math.hypot((x - 19.4) / 2.6, (z - 9.7) / 1.5) + rough * 0.5) * 0.7;
-  const soil = smooth(-0.18, 0.16, Math.min(x - 7.3, 15.7 - x, z - 5.35, 8.65 - z) + rough * 0.3);
-  const quarry = smooth(-0.5, 0.9, Math.min(x - 23.8, 34.5 - x, 3.5 - z) + rough * 1.6);
-  const shore = smooth(-0.2, -0.02, pondDepth(x, z)) + smooth(1, 0.4, along(x, z, BROOK) + rough * 0.4) * +(x > 31);
-  return { dirt: Math.max(road, fair, yard), soil, stone: quarry, sand: clamp(shore) };
+  const { dirt, soil, stone } = ground.bare(x, z, rough);
+  const shore = smooth(-0.2, -0.02, pondDepth(x, z)) + smooth(1, 0.4, along(x, z, ground.brook) + rough * 0.4) * +(x > ground.pond.x + BANK);
+  return { dirt: Math.max(road, dirt), soil, stone, sand: clamp(shore) };
 }
 
 /** Height of the ground. The farm itself is nearly flat; the hills start where it ends. */
 export function height(x: number, z: number): number {
   const roll = layered(x * 0.16, z * 0.16, 3, 2) - 0.5;
   let y = roll * 0.55 + (layered(x * 0.7, z * 0.7, 2, 8) - 0.5) * 0.09;
-  const north = smooth(0.9, -5.5, z), west = smooth(-0.5, -13, x), east = smooth(34.6, 46, x), south = smooth(13.5, 30, z);
-  const wild = layered(x * 0.09, z * 0.09, 4, 13);
-  // A wooded ridge to the north, and a drop behind it, so the mountains stand clear.
-  y += north * (1.3 + wild * 2.6) - smooth(-9, -24, z) * 7;
-  y += west * (1.2 + wild * 5) + east * (2 + wild * 5) - south * (0.8 - wild * 1.2);
-  // Cliffs above the quarry and the falls.
-  y += smooth(0.5, -1.6, z + (layered(x * 0.5, 3, 2, 6) - 0.5) * 1.6) * smooth(22, 25, x) * smooth(48, 38, x) * 2.6;
-  y += smooth(37.4, 39.4, x + (layered(z * 0.6, 1, 2, 9) - 0.5)) * smooth(12, 7, z) * smooth(48, 42, x) * 2.4;
-  const field = smooth(-0.6, 0.5, Math.min(x - 7.3, 15.7 - x, z - 5.35, 8.65 - z));
-  y = y * (1 - field * 0.85) - 0.02 * field;
-  if (x > 1 && x < 33 && z > 1 && z < 14) y -= smooth(0.7, 0.1, roadGap(x, z)) * 0.05;
-  const pond = x > 18 && x < 38 && z > 3 && z < 16 ? pondDepth(x, z) : -1;
+  y = ground.rise(x, z, y);
+  const { worn, pond: pool } = ground;
+  if (x > worn[0] && x < worn[2] && z > worn[1] && z < worn[3]) y -= smooth(0.7, 0.1, roadGap(x, z)) * 0.05;
+  const pond = Math.abs(x - pool.x) < 10 && Math.abs(z - pool.y) < 6.5 ? pondDepth(x, z) : -1;
   if (pond > -0.3) y = y * (1 - smooth(-0.3, 0, pond)) + smooth(-0.12, 0.6, pond) * -1.25 - smooth(-0.3, 0, pond) * 0.02;
-  if (x > 31 && x < 41) {
-    const bed = smooth(1.3, 0.25, along(x, z, BROOK));
-    y += (Math.min(y, WATER - 0.22 + smooth(36.4, 39.6, x) * 1.1) - y) * bed;
+  const from = ground.brook[0][0];
+  if (x > pool.x + BANK && x < from + 1.4) {
+    const bed = smooth(1.3, 0.25, along(x, z, ground.brook));
+    y += (Math.min(y, WATER - 0.22 + smooth(from - 3.2, from, x) * 1.1) - y) * bed;
   }
   return y;
 }
@@ -125,7 +157,7 @@ export function createLand(tiles: { meadow: THREE.Texture; dirt: THREE.Texture; 
     colour: /* glsl */`
       vec2 p = vWorld.xz;
       vec2 torn = p + (vec2(texture2D(uPaint, p * .19).g, texture2D(uPaint, p * .19 + .5).g) - .5) * .5;
-      vec4 land = texture2D(tCover, (torn - uMap.xy) * uMap.zw);
+      vec4 land = texture2D(tCover, (torn - uMap.xy) * uMap.zw); land.r = max(land.r, trodAt(torn));
       float up = normalize(vUp).y;
       vec3 brush = texture2D(tMeadow, p * .17).rgb * .55 + texture2D(tMeadow, p.yx * .061 + .37).rgb * .45;
       vec3 c = meadow(p) * (.45 + 1.15 * dot(brush, vec3(.3, .55, .15))) * .84;

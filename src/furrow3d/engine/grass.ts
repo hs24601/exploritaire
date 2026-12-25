@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { bumps, layered, stream } from './noise';
-import { MEADOW, height, lushness, sampled } from './land';
+import { MEADOW, ground, height, lushness, sampled } from './land';
 import { shape } from './quality';
 import { paint } from './shared';
 
@@ -16,7 +16,6 @@ vec2 bendAt(vec2 p, float loose) {
 }`;
 
 const CHUNK = 7;
-const AREA = { x0: -9, x1: 43, z0: -5, z1: 24 };
 
 function blade() {
   const position: number[] = [], index: number[] = [], rows = shape.coarse ? 2 : 4;
@@ -43,7 +42,7 @@ export function createGrass(perTile: number) {
     normal: 'objectNormal = normalize(vec3((aKind.y - .5) * .5, 1., (aKind.z - .5) * .5));',
     vertex: /* glsl */`
       vec2 spot = aSpot.xz; float s = springAt(spot), snow = snowAt(spot, 1.);
-      float tall = aKind.x * mix(.42, 1., smoothstep(.05, .75, s)) * (1. - snow);
+      float tall = aKind.x * mix(.42, 1., smoothstep(.05, .75, s)) * (1. - snow) * (1. - smoothstep(.12, .5, trodAt(spot)));
       float turn = aSpot.w, wide = .021 + .012 * aKind.w; float t = position.y;
       vec2 side = vec2(cos(turn), sin(turn));
       vec2 lean = (vec2(-side.y, side.x) * (aKind.y - .35) * .8 + bendAt(spot, .8)) ;
@@ -65,7 +64,7 @@ export function createGrass(perTile: number) {
       outgoingLight += stirred(vWorld.xz) * (.3 + .7 * vTip);`,
   });
   const chunks: { mesh: THREE.Mesh; all: number; x: number; z: number }[] = [];
-  const base = blade(), r = stream(11), grown = sampled(lushness, AREA.x0, AREA.z0, AREA.x1 + CHUNK, AREA.z1 + CHUNK), ground = sampled(height, AREA.x0, AREA.z0, AREA.x1 + CHUNK, AREA.z1 + CHUNK);
+  const AREA = ground.meadow, base = blade(), r = stream(11), grown = sampled(lushness, AREA.x0, AREA.z0, AREA.x1 + CHUNK, AREA.z1 + CHUNK), level = sampled(height, AREA.x0, AREA.z0, AREA.x1 + CHUNK, AREA.z1 + CHUNK);
   for (let cz = AREA.z0; cz < AREA.z1; cz += CHUNK) for (let cx = AREA.x0; cx < AREA.x1; cx += CHUNK) {
     const spots: number[] = [], kinds: number[] = [];
     // Closer to the farm the meadow is thicker; the far edges need fewer blades.
@@ -75,7 +74,7 @@ export function createGrass(perTile: number) {
       const x = cx + r.next() * CHUNK, z = cz + r.next() * CHUNK, lush = grown(x, z);
       if (r.next() > lush * 1.08) continue;
       const clump = layered(x * 0.45, z * 0.45, 2, 61);
-      spots.push(x, ground(x, z) - 0.015, z, r.next() * Math.PI * 2);
+      spots.push(x, level(x, z) - 0.015, z, r.next() * Math.PI * 2);
       kinds.push((0.16 + clump * 0.36 + r.next() * 0.12) * (0.45 + lush * 0.55), r.next(), r.next(), r.next());
     }
     if (!spots.length) continue;
@@ -140,7 +139,7 @@ function flowerMaterial(eye: string, live: boolean) {
     vertex: /* glsl */`
       ${live ? 'float open = aTint.w < 0. ? 0. : smoothstep(0., 1., (uTime - aTint.w) * 1.8); open += sin(open * 3.1416) * .35;'
     : 'float s = springAt(aSpot.xz); float open = smoothstep(aTint.w, aTint.w + .09, s); open += sin(open * 3.1416) * .3;'}
-      float tall = (.2 + .22 * fract(aSpot.w * 7.3)) * open; float a = aSpot.w * 6.283;
+      open *= 1. - smoothstep(.1, .35, trodAt(aSpot.xz)); float tall = (.2 + .22 * fract(aSpot.w * 7.3)) * open; float a = aSpot.w * 6.283;
       vec3 q = position; float head = step(.98, q.y); q.xz *= mix(1., open * 1.25, head) ;
       q.xz = mat2(cos(a), -sin(a), sin(a), cos(a)) * q.xz;
       q.y = q.y > .98 ? tall + (q.y - 1.) * open : q.y * tall;
@@ -154,10 +153,10 @@ function flowerMaterial(eye: string, live: boolean) {
 const LIVE = 260;
 
 export function createFlowers(count: number) {
-  const group = new THREE.Group(), r = stream(23), colour = new THREE.Color();
+  const AREA = ground.meadow, group = new THREE.Group(), r = stream(23), colour = new THREE.Color();
   const spots = FLOWERS.map((): number[] => []), tints = FLOWERS.map((): number[] => []);
   for (let tries = 0, made = 0; tries < count * 14 && made < count; tries++) {
-    const x = AREA.x0 + 3 + r.next() * (AREA.x1 - AREA.x0 - 6), z = -3 + r.next() * 22;
+    const x = AREA.x0 + 3 + r.next() * (AREA.x1 - AREA.x0 - 6), z = AREA.z0 + 2 + r.next() * (AREA.z1 - AREA.z0 - 7);
     // They grow in drifts, each drift mostly one kind.
     const drift = bumps(x * 0.33, z * 0.33, 71), lush = lushness(x, z);
     if (lush < 0.35 || r.next() > (drift - 0.38) * 2.4) continue;

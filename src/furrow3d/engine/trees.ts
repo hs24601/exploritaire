@@ -165,7 +165,13 @@ type Spot = [x: number, z: number, scale: number];
 const BLOSSOMS: Spot[] = [[19, 1.2, 0.86], [4.6, 1.9, 0.95], [5.4, 10.4, 0.72], [35.2, 10.8, 1], [0.6, 3.1, 0.8], [21, 12.6, 0.7], [33.6, 13.4, 0.9], [19.6, 13.6, 0.62], [-2.5, 8.4, 1.1], [-3, 13.6, 1], [36, 3, 1]];
 const EDGE: Spot[] = [[-0.5, 1.4, 1.05], [2.1, 0.9, 0.9], [6.5, 0.2, 1.05], [16.6, 0, 0.95], [22.6, 0.4, 0.9], [-1.4, 5.4, 1], [-1.1, 11.4, 1.1], [35.6, 0.8, 1], [34.7, 5.2, 0.8]];
 
-export function createTrees(forest: number) {
+/** Where trees stand. stand: pines that can be felled. clear: ground kept open. */
+export interface Woods { blossoms: Spot[]; edge: Spot[]; stand: [number, number][]; old: Spot | null; clear(x: number, z: number): boolean }
+const FARM: Woods = {
+  blossoms: BLOSSOMS, edge: EDGE, stand: TREES, old: [11, -1.5, 1],
+  clear: (x, z) => (x > -4 && x < 37.5 && z > -1.4) || (z > 15 && x > -9 && x < 43) || (x > 22 && x < 40 && z > -3.4 && z < 9) || (Math.abs(x - 11) < 4.6 && z > -4.2),
+};
+export function createTrees(forest: number, woods: Woods = FARM) {
   const group = new THREE.Group(), r = stream(5), bark = barkMaterial();
   const needles = needleTexture(), leaves = leafTexture(), petals = blossomTexture();
   const pineLeaf = paint(new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }), pinePatch(needles));
@@ -189,13 +195,10 @@ export function createTrees(forest: number) {
   const pine = [{ geometry: pineBoughs, material: pineLeaf, shade: pineShade }, { geometry: pineTrunk, material: bark }];
 
   // Forest climbs the hills on every side but the open south.
-  const near: Spot[] = [...EDGE], far: Spot[] = [], round: Spot[] = [];
+  const near: Spot[] = [...woods.edge], far: Spot[] = [], round: Spot[] = [];
   for (let tries = 0; tries < forest * 9 && far.length + round.length < forest; tries++) {
     const x = r.between(-28, 64), z = r.between(-14, 26);
-    if (x > -4 && x < 37.5 && z > -1.4) continue;
-    if (z > 15 && x > -9 && x < 43) continue;
-    if (x > 22 && x < 41 && z > -3.4 && z < 9 && x < 40) continue;
-    if (Math.abs(x - 11) < 4.6 && z > -4.2) continue;
+    if (woods.clear(x, z)) continue;
     // Gaps in the northern woods, so the mountains show between them.
     if (z < -4 && bumps(x * 0.11, z * 0.07, 52) > 0.5) continue;
     if ([...far, ...round].some(s => Math.hypot(s[0] - x, s[1] - z) < 1.15)) continue;
@@ -207,18 +210,18 @@ export function createTrees(forest: number) {
   scatter(pine, far.filter(s => !close(s)), false);
   const shapes = [broadTree(stream(31), 3.5, 1.35, 6, 17), broadTree(stream(37), 3.2, 1.45, 5, 18)];
   const broad = (i: number) => [{ geometry: shapes[i].crown, material: crownLeaf, shade: crownShade }, { geometry: shapes[i].wood, material: bark }];
-  for (const i of [0, 1]) { scatter(broad(i), BLOSSOMS.filter((_, n) => n % 2 === i), true); const rest = round.filter((_, n) => n % 2 === i); if (rest.length) scatter(broad(i), rest, false); }
+  for (const i of [0, 1]) { scatter(broad(i), woods.blossoms.filter((_, n) => n % 2 === i), true); const rest = round.filter((_, n) => n % 2 === i); if (rest.length) scatter(broad(i), rest, false); }
 
   // The old tree on top of the den. It has the most to say about how far spring has come.
-  const old = broadTree(stream(44), 5.6, 3.1, 9, 26);
-  scatter([{ geometry: old.crown, material: crownLeaf, shade: crownShade }, { geometry: old.wood, material: bark }], [[11, -1.5, 1]], true);
+  const old = woods.old && broadTree(stream(44), 5.6, 3.1, 9, 26);
+  if (old) scatter([{ geometry: old.crown, material: crownLeaf, shade: crownShade }, { geometry: old.wood, material: bark }], [woods.old!], true);
 
   /* The pines that can be felled each stand on their own. */
   const stump = new THREE.CylinderGeometry(0.17, 0.24, 0.3, 9).translate(0, 0.12, 0);
   const cut = new THREE.CircleGeometry(0.165, 9).rotateX(-Math.PI / 2).translate(0, 0.272, 0);
   const pale = paint(new THREE.MeshLambertMaterial({ color: '#d9ad72' }), { key: 'cut', colour: 'diffuseColor.rgb *= .75 + .5 * texture2D(uPaint, vWorld.xz * 3.).g;' });
   interface Stood { root: THREE.Group; tree: THREE.Group; stump: THREE.Group; hp: number; scale: number; shake: number; fall: number; dir: number; grow: number }
-  const stands: Stood[] = TREES.map(([x, z], i) => {
+  const stands: Stood[] = woods.stand.map(([x, z], i) => {
     const root = new THREE.Group(), tree = new THREE.Group(), left = new THREE.Group();
     root.position.set(x, height(x, z) - 0.03, z);
     for (const part of pine) { const mesh = new THREE.Mesh(part.geometry, part.material); mesh.castShadow = mesh.receiveShadow = true; if ('shade' in part && part.shade) mesh.customDepthMaterial = part.shade; tree.add(mesh); }
@@ -263,8 +266,8 @@ export function createTrees(forest: number) {
       }
     }
   }
-  const crowns = [{ x: 11, y: 5.6, z: -1.5, r: 3.4 }, ...BLOSSOMS.filter(([x, z]) => x > 0 && x < 34 && z > 0 && z < 14).map(([x, z, s]) => ({ x, y: height(x, z) + 2.8 * s, z, r: 1.3 * s }))];
-  return { group, sync, update, crowns };
+  const crowns = [...(woods.old ? [{ x: woods.old[0], y: 5.6, z: woods.old[1], r: 3.4 }] : []), ...woods.blossoms.filter(([x, z]) => x > 0 && x < 34 && z > 0 && z < 14).map(([x, z, s]) => ({ x, y: height(x, z) + 2.8 * s, z, r: 1.3 * s }))];
+  return { group, sync, update, crowns, pine };
 }
 /** The depth pass reads its picture right way up. */
 function flipped(texture: THREE.Texture) {

@@ -31,6 +31,7 @@ export function tinted(geometry: THREE.BufferGeometry, hex: string, set: Set = {
   return g;
 }
 export const box = (w: number, h: number, d: number, hex: string, set?: Set) => {
+  if (cut.coarse) return tinted(new THREE.BoxGeometry(w, h, d), hex, set);
   // A small bevel catches the light along every edge.
   const e = Math.min(w, h, d) * 0.14, shape = new THREE.Shape();
   shape.moveTo(-w / 2 + e, -h / 2 + e); shape.lineTo(w / 2 - e, -h / 2 + e); shape.lineTo(w / 2 - e, h / 2 - e); shape.lineTo(-w / 2 + e, h / 2 - e);

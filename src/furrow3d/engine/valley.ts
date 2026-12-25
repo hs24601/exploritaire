@@ -177,7 +177,7 @@ export function createValley(canvas: HTMLCanvasElement, pictures: Pictures, leve
       sparks.burst('spark', v.x, v.y, v.z, { n: 3 + beat.power * 2, colours: beat.power > 3 ? RAINBOW : [STREAK[beat.power]], size: [0.07, 0.15], speed: 0.3, up: 0, spread: 0.12, life: [0.3, 0.46], toward: mover.at.clone().setY(mover.at.y + 0.8) });
     }
     if (stepUp) {
-      U.uPulse.value.set(hero.at.x, hero.at.z, 0, 1.1 + power * 0.25); U.uPulseColour.value.set(STREAK[power]);
+      U.uPulse.value[0].set(hero.at.x, hero.at.z, 0, 1.1 + power * 0.25); U.uPulseColour.value[0].set(STREAK[power]);
       sparks.burst('spark', hero.at.x, hero.at.y + 0.5, hero.at.z, { n: 14 + power * 9, colours: power > 3 ? RAINBOW : [STREAK[power], '#ffffff'], size: [0.12, 0.28], speed: 2.1, up: 2.3, spread: 0.25, fall: 2.4, life: [0.6, 1.2] });
       view.nudge();
     }
@@ -213,7 +213,7 @@ export function createValley(canvas: HTMLCanvasElement, pictures: Pictures, leve
       const w = U.uWave.value; w.z += dt * (4.5 + w.z * 0.55); U.uWaveGlow.value = clamp(1.5 - w.z / 34);
       if (w.z > 62) { wave.on = false; U.uSpring.value = U.uNext.value = wave.to; w.z = -10; U.uWaveGlow.value = 0; }
     }
-    const pulse = U.uPulse.value; if (pulse.w > 0) { pulse.z += dt * 6.5; pulse.w = Math.max(0, pulse.w - dt * 1.05); }
+    const pulse = U.uPulse.value[0]; if (pulse.w > 0) { pulse.z += dt * 6.5; pulse.w = Math.max(0, pulse.w - dt * 1.05); }
 
     const fishing = !!farm.line && !asleep;
     hero.update(dt, time, glow * 0.5, fishing); if (farm.mate) banks.update(dt, time, glow * 0.4, false);
