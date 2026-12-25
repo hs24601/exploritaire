@@ -35,8 +35,8 @@ export async function loadPictures(base: string): Promise<Pictures> {
 /** How far spring has come. Every roof brings some of it. */
 export const springOf = (town: Town) => clamp(0.36 + (town.places.filter(p => p.done).length - 2) * 0.026 + (town.bell - 1) * 0.1);
 const TONES = ['#ffe9c4', '#ffe9c4', '#d4e6ff', '#ffc24a', '#ff9ad8'], RAINBOW = ['#ff7eb8', '#ffb35c', '#ffe66b', '#8df09a', '#7fc8ff', '#c79bff'];
-/** How fast the bell's voice crosses the grass, in tiles a second. */
-const VOICE = 15;
+/** How fast the bell's voice crosses the grass, in tiles a second, and how long one swing there and back takes. */
+const VOICE = 7.5, SWING = 1.9;
 const LUMP: Record<Good, string[]> = { food: ['#e58a2e', '#d23b55', '#7fa03c', '#ffd35a'], wood: ['#e0b678', '#c9955a', '#8a5f38'], stone: ['#c9c2b2', '#9aa3b0', '#77808f'] };
 const v = new THREE.Vector3();
 export interface Pin { el: HTMLElement; at: [x: number, z: number]; up: number }
@@ -66,7 +66,7 @@ export function createStage(canvas: HTMLCanvasElement, pictures: Pictures, level
   const piles = Object.fromEntries((['food', 'wood', 'stone'] as Good[]).map(good => [good, stock[good].map(shape => { const mesh = solid(shape); mesh.visible = false; store.add(mesh); return { mesh, shown: 0 }; })])) as Record<Good, { mesh: THREE.Mesh; shown: number }[]>;
   const mochi = cutout(pictures.mochi, [1.75, 1.2], 'mochi'); mochi.mesh.position.set(CENTRE[0] + 1.75, height(CENTRE[0] + 1.75, CENTRE[1] + 0.75), CENTRE[1] + 0.75);
   scene.add(paving, heart, hearth, store, mochi.mesh);
-  let frame3d: THREE.Mesh | null = null, tower = 0, angle = 0, turnBy = 0, dab = 0, bellLights: Shape['lights'] = [];
+  let frame3d: THREE.Mesh | null = null, tower = 0, phase = 0, sway = 0, force = 0, bellLights: Shape['lights'] = [];
   function hang(level3: number) {
     if (tower === level3) return;
     tower = level3;
@@ -138,10 +138,6 @@ export function createStage(canvas: HTMLCanvasElement, pictures: Pictures, level
     pools.instanceMatrix.needsUpdate = true;
   };
 
-  /* ---------- The bell's voice in the air ---------- */
-  const voices = [0, 1, 2].map(() => { const mesh = new THREE.Mesh(new THREE.RingGeometry(0.955, 1, 72).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#fff', transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending })); mesh.visible = false; mesh.layers.set(1); mesh.renderOrder = 5; scene.add(mesh); return { mesh, t: 1, power: 1 }; });
-  let voice = 0;
-
   /* ---------- Lots shown while a plan is in hand ---------- */
   const marks = new THREE.InstancedMesh(new THREE.PlaneGeometry(3.5, 3.5).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({
     uniforms: { uTime: U.uTime }, transparent: true, depthWrite: false,
@@ -186,7 +182,7 @@ export function createStage(canvas: HTMLCanvasElement, pictures: Pictures, level
   });
   scene.add(crowd.group);
 
-  let town: Town | null = null, clock = 0, power = 1, glow = 0, reach = 1, last = 0, frame = 0, alive = true, wide = 2, tall = 2, hidden = 0, puff = 0, dream = 0, party = 0, opened = 0, drawn = 0, held = false, size = 6;
+  let town: Town | null = null, clock = 0, power = 1, glow = 0, reach = 1, last = 0, frame = 0, alive = true, wide = 2, tall = 2, hidden = 0, puff = 0, dream = 0, party = 0, opened = 0, strung = false, drawn = 0, held = false, size = 6;
   const wave = { on: false, to: 0.3 }, waiting: { t: number; run: () => void }[] = [], later = (t: number, run: () => void) => { waiting.push({ t, run }); };
   const minuteOf = (t: Town) => t.day * 1440 + (t.night ? 22.4 * 60 : t.minute);
   /** The store's piles follow what is in it. */
@@ -200,8 +196,18 @@ export function createStage(canvas: HTMLCanvasElement, pictures: Pictures, level
       sparks.burst('spark', x, y, z, { round: true, n: 30, colours: ['#fff2c8'], size: [0.3, 0.5], speed: 2.4, spread: 0, fall: 1.3, life: [0.8, 1.4], glow: 1.5 });
     });
   }
-  const pulseFrom = (at: Tile, how: number, far: number) => { const i = voice++ % 3; U.uPulse.value[i].set(at[0], at[1], 0.6, 0.75 + how * 0.2); U.uPulseColour.value[i].set(TONES[how]); limits[i] = far; };
-  const limits = [0, 0, 0];
+  let voice = 0;
+  const limits = [0, 0, 0], from = [1, 1, 1];
+  /** One stroke of the bell: a soft wave over the grass as far as it is heard. The strokes keep their own time, whatever the cards do. */
+  function stroke() {
+    const i = voice++ % 3;
+    from[i] = clamp(sway / 0.5) * (0.34 + power * 0.1); limits[i] = RING_FAR[Math.min(3, reach) as 1];
+    U.uPulse.value[i].set(CENTRE[0], CENTRE[1], 0.6, from[i]); U.uPulseColour.value[i].set(TONES[power]);
+    for (const { place } of built.values()) if (place.kind === 'chime' && place.done) {
+      const [x, z] = spotOf(place.lot), d = Math.hypot(x - CENTRE[0], z - CENTRE[1]);
+      if (d < limits[i] + 1) later(d / VOICE, () => sparks.burst('spark', x, height(x, z) + 1.7, z, { n: 4, colours: ['#ffe08a', '#fff6d8'], size: [0.1, 0.2], speed: 0.6, up: 0.7, spread: 0.5, fall: 0.5, life: [0.6, 1.1] }));
+    }
+  }
 
   /** Bring the picture in line with the town. Without a ring it is simply set out as it stands; quiet means the town changed and the bell did not ring. */
   function sync(next: Town, ring: Ring | 'quiet' | null) {
@@ -229,19 +235,14 @@ export function createStage(canvas: HTMLCanvasElement, pictures: Pictures, level
       return;
     }
     if (ring === 'quiet') reach = loudness(next, power);
-    else if (ring.kind === 'rest' || (ring.kind === 'dusk' && !ring.acts.length)) { power = 1; reach = loudness(next, 1); }
+    else if (ring.kind === 'rest' || (ring.kind === 'dusk' && !ring.acts.length)) { power = 1; strung = false; reach = loudness(next, 1); }
     else {
       const stepUp = ring.power > power;
-      power = ring.power; reach = ring.reach;
-      // The bell speaks, and everyone it reaches answers as the sound goes by.
-      turnBy += 2.6 + power * 0.7; dab = 1;
-      const speak = voices[voice % 3]; speak.t = 0; speak.power = power;
-      pulseFrom(CENTRE, power, RING_FAR[Math.min(3, reach) as 1]);
-      const struck = new Map<number, number>(ring.chimes.map(lot => [lot, Math.hypot(spotOf(lot)[0] - CENTRE[0], spotOf(lot)[1] - CENTRE[1]) / VOICE]));
-      ring.chimes.slice(0, 2).forEach(lot => later(struck.get(lot)!, () => { pulseFrom(spotOf(lot), power, 5.6); const [x, z] = spotOf(lot); sparks.burst('spark', x, height(x, z) + 1.7, z, { n: 7, colours: ['#ffe08a', '#fff6d8'], size: [0.12, 0.24], speed: 0.9, up: 0.8, spread: 0.5, fall: 0.5, life: [0.5, 0.9] }); }));
-      const reached = (lot: number) => { const [x, z] = spotOf(lot), straight = Math.hypot(x - CENTRE[0], z - CENTRE[1]); return lot === BELL ? 0.05 : Math.min(LOTS[lot].ring <= ring.reach ? straight / VOICE : 9, ...ring.chimes.map(c => struck.get(c)! + Math.hypot(x - spotOf(c)[0], z - spotOf(c)[1]) / VOICE)); };
-      ring.acts.forEach(act => crowd.act(act, reached(act.lot) + 0.04));
-      for (const lot of ring.heard) { const stood = built.get(lot); if (stood?.shapes.length) later(reached(lot), () => { stood.bounce = Math.max(stood.bounce, 0.4); if (stood.crops && ring.acts.some(a => a.lot === lot && a.deed === 'haul')) stood.grown = 0.35; }); }
+      power = ring.power; reach = ring.reach; strung = true;
+      // A card feeds the bell and gives people more to do; neither starts or stops on it.
+      force = 1;
+      ring.acts.forEach(act => crowd.act(act));
+      for (const act of ring.acts) if (act.deed === 'haul' && act.good === 'food') { const stood = built.get(act.lot); if (stood) stood.grown = Math.min(stood.grown, 0.7); }
       if (stepUp) { sparks.burst('spark', CENTRE[0], base + BELLS[tower - 1].at, CENTRE[1], { n: 16 + power * 10, colours: power > 3 ? RAINBOW : [TONES[power], '#ffffff'], size: [0.18, 0.42], speed: 2.8, up: 2.4, spread: 0.3, fall: 2.2, life: [0.7, 1.4] }); view.nudge(); }
       if (power > 2) { const a = Math.random() * 6.28, far = 3 + Math.random() * 9; flowers.plant(CENTRE[0] + Math.sin(a) * far, CENTRE[1] + Math.cos(a) * far, power > 3 ? 6 : 3, 1.3, U.uTime.value + 0.4); }
     }
@@ -254,7 +255,7 @@ export function createStage(canvas: HTMLCanvasElement, pictures: Pictures, level
       if (!taller && !view.busy) view.show({ x: CENTRE[0] + (x - CENTRE[0]) * 0.55, z: CENTRE[1] + (z - CENTRE[1]) * 0.55 + 0.6, turn: clamp((CENTRE[0] - x) * 0.03, -0.25, 0.25), tilt: 0.42, far: 15.5, lift: 1 }, 2.2, 0.05);
     }
     if (taller) {
-      swell(CENTRE, 6); turnBy += 6; crowd.cheer(); fireworks(next.bell === 3 ? 18 : 6); party = next.bell === 3 ? 7 : 2.5;
+      swell(CENTRE, 6); force = 1.6; crowd.cheer(); fireworks(next.bell === 3 ? 18 : 6); party = next.bell === 3 ? 7 : 2.5;
       sparks.burst('spark', CENTRE[0], base + BELLS[next.bell - 1].at, CENTRE[1], { n: 120, colours: RAINBOW, size: [0.22, 0.5], speed: 5, up: 3, spread: 1, fall: 3, life: [1, 2] });
       sparks.burst('dust', CENTRE[0], base + 0.1, CENTRE[1], { n: 50, colours: ['#e0cfa8', '#cdb58a'], size: [0.5, 1.2], speed: 3.4, up: 0.8, spread: 1.4, fall: 0.3, life: [0.9, 1.6] });
       view.show({ x: CENTRE[0], z: CENTRE[1], turn: -0.5, tilt: next.bell === 3 ? 0.1 : 0.17, far: next.bell === 3 ? 21 : 15, lift: next.bell === 3 ? 4.6 : 3 }, next.bell === 3 ? 7 : 3.6, 0.14);
@@ -274,18 +275,22 @@ export function createStage(canvas: HTMLCanvasElement, pictures: Pictures, level
     const hour = ((clock % 1440) + 1440) % 1440 / 60;
     glow += ((power - 1) / 3 - glow) * ease(2.4);
     U.uStreak.value = glow; U.uStreakColour.value.set(TONES[power]); U.uWet.value = 0;
-    U.uWind.value = 0.8 + glow * 0.5 + dab * 0.35 + Math.sin(time * 0.21) * 0.18;
+    U.uWind.value = 0.8 + glow * 0.5 + Math.sin(time * 0.21) * 0.18;
     if (wave.on) { const w = U.uWave.value; w.z += dt * (4.5 + w.z * 0.55); U.uWaveGlow.value = clamp(1.4 - w.z / 30); if (w.z > 62) { wave.on = false; U.uSpring.value = U.uNext.value = wave.to; w.z = -10; U.uWaveGlow.value = 0; } }
-    U.uPulse.value.forEach((p, i) => { if (p.w > 0) { p.z += dt * VOICE; p.w = p.z > limits[i] + 1 ? Math.max(0, p.w - dt * 5) : Math.max(0, p.w - dt * 0.42); } });
+    U.uPulse.value.forEach((p, i) => { if (p.w > 0) { p.z += dt * VOICE; p.w = p.z > limits[i] + 1 ? 0 : from[i] * clamp((limits[i] + 1 - p.z) / 3.2); } });
     // A faint ring on the grass shows how far the next bell will carry.
     const line = U.uLine.value, far = RING_FAR[Math.min(3, reach) as 1]; line.x = CENTRE[0]; line.y = CENTRE[1]; line.z += (far - line.z) * ease(3.2); line.w += ((town.night ? 0 : 0.2 + glow * 0.22) - line.w) * ease(2);
     U.uHero.value.set(CENTRE[0], base, CENTRE[1]);
 
     /* The bell swings on its beam. */
-    turnBy += (-angle * 34 - turnBy * 1.5) * dt; angle = clamp(angle + turnBy * dt, -0.95, 0.95); bell.rotation.z = angle; dab = Math.max(0, dab - dt * 2.2);
-    for (const one of voices) { if (one.t >= 1) { one.mesh.visible = false; continue; } one.t = Math.min(1, one.t + dt * 1.9); const e = 1 - (1 - one.t) ** 2, r = 0.5 + e * (2.4 + one.power * 0.9); one.mesh.visible = true; one.mesh.position.set(CENTRE[0], base + BELLS[tower - 1].at - 0.2, CENTRE[1]); one.mesh.scale.set(r, 1, r); (one.mesh.material as THREE.MeshBasicMaterial).opacity = (1 - one.t) * 0.5; (one.mesh.material as THREE.MeshBasicMaterial).color.set(TONES[one.power]); }
-    const heave = Math.sin(dab * Math.PI) * 0.09, breath = Math.sin(time * 1.6) * 0.012;
-    mochi.uniforms.uSize.value.set(1.75 * (1 + heave * 0.6 + breath * 0.4), 1.2 * (1 - heave + breath)); mochi.uniforms.uAura.value = dab * 0.4;
+    // While a streak lives the bell keeps swinging: harder for a better streak, easing off when the cards do.
+    force = Math.max(power > 1 ? 0.45 : 0.2, force - dt * 0.16);
+    sway += ((town.night || !strung ? 0 : (0.2 + (power - 1) * 0.11) * force) - sway) * ease(1.4);
+    const before = Math.sin(phase); phase += dt * 6.283 / SWING; const now = Math.sin(phase);
+    bell.rotation.z = now * sway;
+    if (sway > 0.03 && Math.sign(now) !== Math.sign(before)) stroke();
+    const heave = (0.5 + 0.5 * now) * Math.min(1, sway * 3) * 0.07, breath = Math.sin(time * 1.6) * 0.012;
+    mochi.uniforms.uSize.value.set(1.75 * (1 + heave * 0.6 + breath * 0.4), 1.2 * (1 - heave + breath)); mochi.uniforms.uAura.value = 0;
 
     view.update(dt, time, size, !!planning, town.night);
     facing.value = view.turn;

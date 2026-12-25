@@ -1,5 +1,5 @@
 // Pictures and small pieces of Belltown's page.
-import type { ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { Art } from '../../furrow/ui/bits';
 import type { Good, Kind } from '../rules/data';
 
@@ -16,3 +16,20 @@ const PATHS: Record<Glyph, ReactNode> = {
   bed: <path d="M3 6v13M3 16h18v3M21 16v-3.5a3 3 0 0 0-3-3h-7V16M7 13.2a1.9 1.9 0 1 0 0-3.8 1.9 1.9 0 0 0 0 3.8z" />,
 };
 export const Glyph = ({ name, className = '' }: { name: Glyph; className?: string }) => <svg className={`fw-icon ${className}`} viewBox="0 0 24 24" aria-hidden="true">{PATHS[name]}</svg>;
+
+/** A number that runs to its new value instead of jumping there. */
+export function Count({ n }: { n: number }) {
+  const el = useRef<HTMLElement>(null), shown = useRef(n);
+  useEffect(() => {
+    let frame = 0, last = performance.now();
+    const run = (at: number) => {
+      const left = n - shown.current, step = Math.min(0.1, (at - last) / 1000); last = at;
+      shown.current = Math.abs(left) < 0.5 ? n : shown.current + left * (1 - Math.exp(-step * 5));
+      if (el.current) el.current.textContent = String(Math.round(shown.current));
+      if (shown.current !== n) frame = requestAnimationFrame(run);
+    };
+    frame = requestAnimationFrame(run);
+    return () => cancelAnimationFrame(frame);
+  }, [n]);
+  return <b ref={el}>{Math.round(shown.current)}</b>;
+}

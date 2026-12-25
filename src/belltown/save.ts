@@ -1,19 +1,27 @@
 import { plan as pick } from '../furrow/rules/solver';
 import { LOTS } from './rules/data';
 import { build, draw, newGame, play, plays, type Game } from './rules/game';
-import { bestLot, canBegin } from './rules/town';
+import { bestLot, canBegin, someone } from './rules/town';
+import { CALLINGS, WILDS } from './rules/wilds';
 
 export const SAVE_KEY = 'exploritaire.belltown.v1';
 
+/** Games begun before anyone could leave town: everyone gets a calling, and nobody has been anywhere. */
+function catchUp(game: Game) {
+  if ((game.version as number) !== 1) return game;
+  const { town } = game, { rolls } = town, folk = town.folk?.map((person, i) => ({ ...someone(town, i), ...person }));
+  return { ...game, version: 2 as const, town: { ...town, rolls, folk, trips: 0, cleared: {}, relics: [] }, trip: null, beats: [], beaten: 0 };
+}
 /** Reads a save back, or null when it is missing or from another shape of the game. */
 export function restore(raw: string | null): Game | null {
   if (!raw) return null;
   try {
-    const game = JSON.parse(raw) as Game, town = game?.town;
-    const whole = game?.version === 1 && Number.isFinite(game.seed) && game.table?.columns?.length === 7 && game.seats?.length === 2 && Number.isFinite(game.run)
+    const game = catchUp(JSON.parse(raw) as Game), town = game?.town;
+    const whole = game?.version === 2 && Number.isFinite(game.seed) && game.table?.columns?.length === 7 && game.seats?.length === 2 && Number.isFinite(game.run)
       && [town?.day, town?.minute, town?.bell, town?.store?.food, town?.store?.wood, town?.store?.stone].every(n => Number.isFinite(n) && n! >= 0) && town.bell >= 1 && town.bell <= 3
-      && town.folk?.length > 0 && Array.isArray(town.offer) && town.places?.every(p => (p.lot === 99 || (p.lot >= 0 && p.lot < LOTS.length)) && !!p.kind && p.level > 0 && !!p.need);
-    return whole ? { ...game, ring: null } : null;
+      && town.folk?.length > 0 && Array.isArray(town.offer) && town.places?.every(p => (p.lot === 99 || (p.lot >= 0 && p.lot < LOTS.length)) && !!p.kind && p.level > 0 && !!p.need)
+      && town.folk.every(p => CALLINGS.includes(p.calling) && p.level > 0 && !!p.gear) && Array.isArray(town.relics) && (!game.trip || (!!WILDS[game.trip.place] && game.trip.party.every(f => !!town.folk[f.id])));
+    return whole ? { ...game, ring: null, beats: [] } : null;
   } catch { return null; }
 }
 export function load(): Game | null { try { return restore(localStorage.getItem(SAVE_KEY)); } catch { return null; } }

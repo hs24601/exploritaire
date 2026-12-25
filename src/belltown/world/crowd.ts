@@ -16,8 +16,8 @@ const CLOTHS: [number, number, number][] = [[0, 0, 0], [2.4, 0.55, 0.45], [0.45,
 export const STORE_AT: Tile = [CENTRE[0], CENTRE[1] - 2.75];
 const HATCH: Tile[] = [[CENTRE[0] - 1, CENTRE[1] - 1.75], [CENTRE[0], CENTRE[1] - 1.75], [CENTRE[0] + 1, CENTRE[1] - 1.75]];
 
-/** One thing to do, in order. Walk, then turn to face something, then swing at it. */
-interface Step { to?: Tile; load?: Good | null; tool?: Tool; look?: Tile; hit?: () => void; easy?: boolean }
+/** One thing to do, in order: walk somewhere, or pick up or put down what is carried. */
+interface Step { to?: Tile; load?: Good | null; look?: Tile; hit?: () => void; easy?: boolean }
 export type Hit = (deed: Act['deed'], x: number, z: number, good: Good | undefined, n: number | undefined) => void;
 
 /** Which way a building on this lot looks: toward the green, but never with its back to the south. */
@@ -27,7 +27,7 @@ const STANDS: Partial<Record<Kind, [number, number][]>> = { garden: [[-0.62, 0.3
 
 class Someone {
   readonly at = new THREE.Vector3();
-  heading = 0; speed = 0; stride = 0; steps: Step[] = []; busy = 0; tool: Tool | null = null; load: Good | null = null; aura = 0; pop = 0; rest = 2 + Math.random() * 4;
+  heading = 0; speed = 0; stride = 0; steps: Step[] = []; busy = 0; tool: Tool | null = null; load: Good | null = null; aura = 0; pop = 0; /** Seconds of work still in hand at their post, and how long they will dance. */ labour = 0; joy = 0; craft: { tool: Tool; hit: () => void } | null = null; rest = 2 + Math.random() * 4; readonly tempo = 1.25 + Math.random() * 0.35;
   post: Tile = [0, 0]; face: Tile = [...CENTRE];
   constructor(readonly who: Person, readonly slot: number, readonly tall: number) {}
 }
@@ -96,23 +96,24 @@ export function createCrowd(pictures: { hero: THREE.Texture; banks: THREE.Textur
     for (const { lot, kind } of next.places) if (lot !== BELL && kind !== 'garden') { const [x, z] = spotOf(lot); blocks.push({ x, z, r: 1.32 }); }
     if (!fresh) waiting.length = 0;
   }
-  /** What one ring asked of one person, once the sound has reached them. */
-  function act({ who, deed, lot, good, n }: Act, delay: number) {
+  /** More for one person to do. It joins what they are already at, so the work goes on in one long movement and no card starts or stops it. */
+  function act({ who, deed, lot, good, n }: Act) {
     const one = folk[who], place = town && placeAt(town, lot);
     if (!one) return;
-    waiting.push({ t: delay, run: () => {
-      one.aura = 1; one.pop = 1;
-      // Nobody falls far behind the bell.
-      if (one.steps.length > 7) { const keep = one.steps.findIndex((s, i) => i > 2 && !!s.to && !s.load); one.steps = keep > 0 ? one.steps.slice(-3) : one.steps.slice(-3); one.load = null; }
-      const { post: here, face: look } = one, [x, z] = spotOf(lot), kind = place?.kind;
-      const strike = (deed: Act['deed'], px = look[0], pz = look[1]) => () => hit(deed, px, pz, good, n);
-      if (deed === 'dance') return;
-      if (deed === 'hammer') one.steps.push({ to: here }, { tool: 'hammer', look, hit: strike(deed, x + (here[0] - x) * 0.45, z + (here[1] - z) * 0.45) });
-      else if (deed === 'work') one.steps.push({ to: here }, { tool: WORKS_WITH[kind ?? 'garden'] ?? 'hoe', look, hit: strike(deed, here[0] + (look[0] - here[0]) * 0.55, here[1] + (look[1] - here[1]) * 0.55) });
-      else if (deed === 'haul') one.steps.push({ to: here }, { load: good }, { to: store(one) }, { load: null, look: STORE_AT, hit: strike(deed, STORE_AT[0], STORE_AT[1]) }, { to: here });
-      else if (deed === 'fetch') one.steps.push({ to: store(one) }, { load: good, look: STORE_AT }, { to: here }, { load: null, look, hit: strike(deed, x, z + 0.8) });
-      else { const a = who * 1.7 + (town?.minute ?? 0) * 0.05, out = 2.7; one.steps.push({ to: [x + Math.sin(a) * out, z + Math.cos(a) * out] }, n ? { load: good, look: [x + Math.sin(a) * 4, z + Math.cos(a) * 4] } : { tool: 'axe', look: [x + Math.sin(a) * 4, z + Math.cos(a) * 4] }, { to: here }, { load: null }); }
-    } });
+    if (deed === 'dance') { one.joy = Math.min(4, one.joy + 1.6); return; }
+    const { post: here, face: look } = one, [x, z] = spotOf(lot);
+    const strike = (px: number, pz: number) => () => hit(deed, px, pz, good, n);
+    if (deed === 'hammer' || deed === 'work') {
+      const near = deed === 'hammer' ? 0.45 : 0.55, [tx, tz] = deed === 'hammer' ? [x, z] : look;
+      one.craft = { tool: deed === 'hammer' ? 'hammer' : WORKS_WITH[place?.kind ?? 'garden'] ?? 'hoe', hit: strike(here[0] + (tx - here[0]) * near, here[1] + (tz - here[1]) * near) };
+      one.labour = Math.min(5, one.labour + 1.5);
+      return;
+    }
+    // Whoever is already carrying brings this along on the same trip.
+    if (one.steps.some(step => step.load !== undefined)) return;
+    if (deed === 'haul') one.steps.push({ to: here }, { load: good }, { to: store(one) }, { load: null, look: STORE_AT, hit: strike(STORE_AT[0], STORE_AT[1]) }, { to: here });
+    else if (deed === 'fetch') one.steps.push({ to: store(one) }, { load: good, look: STORE_AT }, { to: here }, { load: null, look, hit: strike(x, z + 0.8) });
+    else { const a = who * 1.7 + (town?.minute ?? 0) * 0.05, out = 2.7, spot: Tile = [x + Math.sin(a) * 4, z + Math.cos(a) * 4]; one.steps.push({ to: [x + Math.sin(a) * out, z + Math.cos(a) * out] }, { load: n ? good : null, look: spot }, { to: here }, { load: null }); }
   }
 
   const matrix = new THREE.Matrix4(), turn = new THREE.Quaternion(), tilt = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), side = new THREE.Vector3(1, 0, 0), size = new THREE.Vector3(1, 1, 1), at = new THREE.Vector3();
@@ -123,7 +124,8 @@ export function createCrowd(pictures: { hero: THREE.Texture; banks: THREE.Textur
       /* What next? */
       let step = one.steps[0];
       const home = Math.hypot(one.post[0] - one.at.x, one.post[1] - one.at.z);
-      if (!step) {
+      if (!step && one.labour > 0 && home < 0.75) one.labour = Math.max(0, one.labour - dt);
+      else if (!step) {
         one.rest -= dt;
         if (home > 0.75) one.steps.push({ to: one.post, easy: true });
         else if (one.rest < 0) {
@@ -133,13 +135,13 @@ export function createCrowd(pictures: { hero: THREE.Texture; banks: THREE.Textur
         }
         step = one.steps[0];
       }
-      while (step && !step.to && !step.tool) { if (step.load !== undefined) one.load = step.load; if (step.look) one.face = step.look; step.hit?.(); one.pop = 1; one.steps.shift(); step = one.steps[0]; }
-      const behind = one.steps.length;
+      while (step && !step.to) { if (step.load !== undefined) one.load = step.load; if (step.look) one.face = step.look; if (step.hit) { step.hit(); one.aura = 0.6; } one.steps.shift(); step = one.steps[0]; }
       let walking = false;
       if (step?.to && one.busy < 0.45) {
         const dx = step.to[0] - one.at.x, dz = step.to[1] - one.at.z, d = Math.hypot(dx, dz);
-        const want = step.easy ? 1.7 + (d > 4 ? 1.3 : 0) : Math.min(11, Math.max(3.6, d / 0.85) + Math.max(0, behind - 4) * 0.9);
-        one.speed += (want - one.speed) * Math.min(1, dt * 10);
+        // A steady trot, a little brisker with a long way to go, eased in and out.
+        const want = step.easy ? 1.7 + (d > 4 ? 1.3 : 0) : 3.1 + Math.min(1.5, d * 0.16);
+        one.speed += (want - one.speed) * Math.min(1, dt * 5);
         const go = one.speed * dt;
         if (d <= go || d < 0.04) { one.at.x = step.to[0]; one.at.z = step.to[1]; one.steps.shift(); }
         else {
@@ -156,10 +158,10 @@ export function createCrowd(pictures: { hero: THREE.Texture; banks: THREE.Textur
           one.at.x += (gx / long) * go; one.at.z += (gz / long) * go;
           swing(one, Math.atan2(gx, gz), dt * 13);
         }
-      } else if (step?.tool && one.busy <= 0.35) { one.tool = step.tool; one.busy = 1; one.pop = 1; const { look } = step; if (look) one.face = look; const { hit: struck } = step; if (struck) waiting.push({ t: 0.2, run: struck }); one.steps.shift(); }
+      } else if (!step && one.labour > 0 && one.craft && one.busy <= 0) { one.tool = one.craft.tool; one.busy = 1; waiting.push({ t: 0.27, run: one.craft.hit }); }
       if (!walking) { one.speed *= 0.8; const fx = one.face[0] - one.at.x, fz = one.face[1] - one.at.z; if (Math.hypot(fx, fz) > 0.12) swing(one, Math.atan2(fx, fz), dt * 9); }
       one.at.y += (height(one.at.x, one.at.z) - one.at.y) * Math.min(1, dt * 14);
-      one.busy = Math.max(0, one.busy - dt * (behind > 3 ? 3 : 1.75)); one.pop = Math.max(0, one.pop - dt * 3.4); one.aura = Math.max(0, one.aura - dt * 1.25);
+      one.busy = Math.max(0, one.busy - dt * one.tempo); one.joy = Math.max(0, one.joy - dt); one.pop = Math.max(0, one.pop - dt * 3.4); one.aura = Math.max(0, one.aura - dt * 1.25);
       one.stride = walking ? one.stride + dt * (5 + one.speed * 1.3) : 0;
 
       /* And how it looks. */
@@ -167,15 +169,15 @@ export function createCrowd(pictures: { hero: THREE.Texture; banks: THREE.Textur
       let seen = one.heading - facing.value; seen = Math.atan2(Math.sin(seen), Math.cos(seen));
       const column = Math.min(4, Math.round(Math.abs(seen) / (Math.PI / 4))), west = seen < -0.2 && column > 0 && column < 4, w = 0.2, h = 1 / pack.rows, row = walking ? 1 + (Math.floor(one.stride) % 4) : 0;
       pack.frame.setXYZW(slot, west ? (column + 1) * w : column * w, 1 - (row + 1) * h, west ? -w : w, h);
-      const hop = walking ? Math.abs(Math.sin(one.stride * Math.PI / 2)) * 0.06 : Math.sin(one.pop * Math.PI) * 0.16, squash = Math.sin(one.pop * Math.PI) * 0.07, breath = walking ? 0 : Math.sin(now * 2.1 + index) * 0.008;
+      const hop = walking ? Math.abs(Math.sin(one.stride * Math.PI / 2)) * 0.06 : Math.sin(one.pop * Math.PI) * 0.16 + (one.joy > 0 ? Math.abs(Math.sin(now * 5.2 + index)) * 0.13 * Math.min(1, one.joy) : 0), squash = Math.sin(one.pop * Math.PI) * 0.07, breath = walking ? 0 : Math.sin(now * 2.1 + index) * 0.008;
       pack.body.setXYZ(slot, tall * (1 + squash), tall * (1 - squash + breath), one.aura * 0.75);
       pack.mesh.setMatrixAt(slot, matrix.makeTranslation(one.at.x, one.at.y - 0.035 * tall + hop, one.at.z));
       feet.setMatrixAt(index, matrix.makeTranslation(one.at.x, one.at.y + 0.035, one.at.z));
       turn.setFromAxisAngle(up, one.heading);
       if (one.load) {
-        const lift = one.who.cat ? 0.6 : 0.9;
-        loads[one.load].setMatrixAt(loaded[one.load]++, matrix.compose(at.set(one.at.x, one.at.y + tall * lift + hop + 0.04, one.at.z), turn, size));
-      } else if (one.tool && one.busy > 0 && !walking) {
+        const lift = one.who.cat ? 0.56 : 0.78;
+        loads[one.load].setMatrixAt(loaded[one.load]++, matrix.compose(at.set(one.at.x, one.at.y + tall * lift + hop, one.at.z), turn, size));
+      } else if (one.tool && (one.busy > 0 || one.labour > 0) && !walking) {
         const t = 1 - one.busy, bent = t < 0.16 ? -1.5 * (t / 0.16) : t < 0.3 ? -1.5 + 3 * ((t - 0.16) / 0.14) ** 2 : 1.5 - 1.2 * Math.min(1, (t - 0.3) / 0.6);
         tilt.setFromAxisAngle(side, bent); at.set(0.18, tall * 0.36, 0.18).applyQuaternion(turn).add(one.at);
         tools[one.tool]?.setMatrixAt(loaded[one.tool]++, matrix.compose(at, turn.multiply(tilt), size));

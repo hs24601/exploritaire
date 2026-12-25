@@ -1,10 +1,10 @@
 // The town on its canvas, and the few words that float over it.
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 import { Star } from '../../furrow/ui/bits';
 import { Pin, useScene } from '../../furrow3d/Scene';
 import { useLook } from '../../furrow3d/useLook';
 import { setDropResolver } from '../../village/ui/drag';
-import { CENTRE, LOTS, NEIGHBOURS, PLANS, type Kind } from '../rules/data';
+import { LOTS, NEIGHBOURS, PLANS, type Kind } from '../rules/data';
 import { BELL, placeAt, planOf, sites, spotOf, type Ring, type Town } from '../rules/town';
 import { createStage, loadPictures } from '../world/stage';
 import { Glyph } from './bits';
@@ -34,20 +34,10 @@ export function World({ town, ring, rings, planning, over }: { town: Town; ring:
   useEffect(() => { const el = canvas.current; return el ? setDropResolver(el, (x, y) => { const box = el.getBoundingClientRect(); return { drop: 'town', index: stage?.lotAt(x - box.left, y - box.top) ?? -1 }; }) : undefined; }, [stage]);
   const looking = useLook(stage?.view);
 
-  const [pops, setPops] = useState<{ id: number; n: number; power: number }[]>([]), popped = useRef(0);
-  useEffect(() => {
-    if (!ring?.acts.length) return;
-    const id = ++popped.current;
-    setPops(old => [...old.slice(-3), { id, n: ring.acts.length, power: ring.power }]);
-    const timer = window.setTimeout(() => setPops(old => old.filter(pop => pop.id !== id)), 1300);
-    return () => clearTimeout(timer);
-  }, [rings]);
-
   const lot = planning && over >= 0 ? over : -1, tip = lot >= 0 ? worth(town, planning!, lot) : null, height = [3, 6.4, 10.4][town.bell - 1];
   return <section ref={host} className={`fw-view f3-view${stage?.plain ? ' is-plain' : ''}`} aria-label="The town">
     <canvas key={round} ref={canvas} className="f3-canvas" {...looking} />
     {!planning && sites(town).map(place => { const [x, z] = spotOf(place.lot), at = place.lot === BELL ? height + 0.8 : place.level > 1 ? 4 : 2.9; return <Pin key={place.lot} scene={stage} x={x} z={z} up={at}><span className="fw-bar f3-site bt-site"><i style={{ width: `${place.work / place.need.work * 100}%` }} /></span></Pin>; })}
-    {!planning && pops.map(pop => <Pin key={pop.id} scene={stage} x={CENTRE[0]} z={CENTRE[1]} up={height}><span className={`fw-pop bt-pop is-${pop.power}`}>{pop.n}<Glyph name="folk" /></span></Pin>)}
     {planning && <p className="bt-told"><b>{planOf(town, planning).name}</b>{planOf(town, planning).tells}</p>}
     {tip && <Pin scene={stage} x={spotOf(lot)[0]} z={spotOf(lot)[1]} up={lot === BELL ? 7 : placeAt(town, lot) ? 4.2 : 3.4}><span className="bt-tip"><Glyph name="bell" />{tip.needs > 1 ? <Star power={tip.needs} /> : 'Every card'}{tip.more && <em>{tip.more}</em>}</span></Pin>}
     {trouble && <p className="f3-trouble">The 3D view needs WebGL 2, which is off in this browser.</p>}

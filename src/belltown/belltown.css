@@ -15,7 +15,6 @@ body:has(.bt-app.is-over) .vg-ghost { opacity: 0; }
 .bt-app.is-planning .fw-top, .bt-app.is-planning .fw-slate { opacity: .25; transition: opacity .2s; } .bt-app.is-planning .fw-tray { opacity: .4; transition: opacity .2s; }
 
 .bt-site { width: calc(var(--u) * 58); height: calc(var(--u) * 10); }
-.bt-pop { font-size: calc(var(--u) * 30); color: #fff3d0; } .bt-pop.is-2 { color: #dcebff; } .bt-pop.is-3 { color: #ffd45e; } .bt-pop.is-4 { color: #ffb0de; } .bt-pop .fw-icon { width: .95em; height: .95em; filter: drop-shadow(0 0 1px #3b2c20) drop-shadow(0 0 1px #3b2c20); }
 .bt-tip { display: flex; align-items: center; gap: .4em; padding: .3em .8em; border-radius: 99px; background: #2b2320e6; color: #f7e6c2; white-space: nowrap; font-weight: 800; } .bt-tip em { font-style: normal; padding-left: .6em; border-left: 2px solid #f7e6c244; } .bt-tip .fw-star { width: 1.3em; height: 1.3em; }
 .bt-slate h2 { color: #fff3d8; } .bt-slate .fw-sums img { width: 1.7em; height: 1.7em; } .fw-say.is-long { animation-duration: 7s; }
 .bt-great > img { height: calc(var(--u) * 170); margin: calc(var(--u) * -70) 0 calc(var(--u) * -10); filter: drop-shadow(0 8px 10px #0005); }

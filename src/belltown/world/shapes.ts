@@ -139,6 +139,17 @@ const raised: Partial<Record<Kind, (n: number) => Shape>> = {
 };
 export const raisedShape = (kind: Kind, n: number): Shape => raised[kind]!(n);
 
+/** An open forge under a tall chimney, with an anvil on a stump. */
+const smithy = (): Shape => {
+  const r = stream(180), front = 0.62;
+  return {
+    tall: 3, pieces: [box(2.7, 0.14, 1.9, SLATE, { move: [0, 0.07, 0] }), join([box(1.1, 1.0, 0.9, '#8a8f98', { move: [-0.72, 0.6, -0.35] }), ...Array.from({ length: 18 }, (_, i) => stone(r, [0.19, 0.12, 0.1], 8).translate(-1.18 + (i % 6) * 0.18, 0.28 + Math.floor(i / 6) * 0.27, 0.1)), box(1.2, 0.1, 1.0, '#a2a5a8', { move: [-0.72, 1.12, -0.35] })]), chimney(-0.72, 1.12, -0.55, 1.75, 0.5),
+      join([[1.2, -0.8], [1.2, 0.8], [-1.25, 0.8]].map(([x, z]) => box(0.13, z < 0 ? 1.9 : 1.6, 0.13, DARK, { move: [x, z < 0 ? 0.95 : 0.8, z] }))), join([...Array.from({ length: 9 }, (_, i) => box(0.31, 0.06, 2.15, pick(['#5f7487', '#6c8296', '#54687b'], i), { turn: [0.19, 0, 0], move: [-1.24 + i * 0.31, 1.86, 0] })), box(2.7, 0.1, 0.1, DARK, { move: [0, 1.62, 0.82] })]),
+      join([rod(0.2, 0.24, 0.42, '#8a5f38', { move: [0.42, 0.35, front - 0.1] }, 10), box(0.5, 0.12, 0.2, IRON, { move: [0.42, 0.72, front - 0.1] }), box(0.2, 0.14, 0.14, IRON, { move: [0.42, 0.6, front - 0.1] }), tinted(new THREE.ConeGeometry(0.09, 0.3, 8).rotateZ(Math.PI / 2), IRON, { move: [0.78, 0.72, front - 0.1] })]),
+      join([box(0.9, 0.06, 0.1, OAK, { move: [0.7, 1.2, -0.82] }), ...[0.4, 0.62, 0.84, 1.02].map((x, i) => box(0.05, 0.42 - i * 0.05, 0.03, i % 2 ? '#c9ced6' : '#d6a24a', { move: [x, 0.98, -0.78] })), ...barrel(1.1, 0.35, '#4f93a8'), ring(0.24, 0.05, '#c98b4a', { move: [1.34, 0.95, 0.1], turn: [0, Math.PI / 2, 0] })])],
+    glass: join([tinted(new THREE.BoxGeometry(0.62, 0.34, 0.06), '#ff9a4a', { move: [-0.72, 0.62, 0.13], foot: 0 }), tinted(new THREE.BoxGeometry(0.7, 0.05, 0.5), '#ff8a3a', { move: [-0.72, 1.19, -0.3], foot: 0 })]), lights: [[-0.6, 0.9, 0.9, 5]], smoke: [-0.72, 3.1, -0.55],
+  };
+};
 /** The bell's own frame at each of its three sizes. at: where the bell hangs, and how big it is. */
 export const BELLS: { at: number; size: number; shape: () => Shape }[] = [
   { at: 1.72, size: 0.62, shape: () => ({ tall: 2.4, lights: [[0, 1.4, 0.9, 5]], pieces: [join([-0.62, 0.62].map((x, i) => stone(stream(i + 200), [0.26, 0.16, 0.26]).translate(x, 0.05, 0))), join([-0.62, 0.62].map(x => rod(0.075, 0.1, 2.0, DARK, { move: [x, 1, 0] }))), join([box(1.6, 0.12, 0.14, OAK, { move: [0, 1.98, 0] }), ...[-1, 1].map(s => rod(0.035, 0.035, 0.5, OAK, { turn: [0, 0, s * 0.8], move: [s * 0.44, 1.82, 0] }, 6))]), join(roof(1.8, 0.5, 0.6, 2.4, ROOFS[2]))] }) },
@@ -169,7 +180,7 @@ export const VARIETY: Partial<Record<Kind, number>> = { cottage: 4, garden: 4, w
 export function shapeOf(kind: Kind, n: number, bell = 1): Shape {
   switch (kind) {
     case 'cottage': return cottage(n); case 'garden': return garden(n); case 'woodlot': return woodlot(n); case 'yard': return yard(n);
-    case 'kitchen': return kitchen(n); case 'chime': return chime(); case 'lanterns': return lanterns(); case 'tower': return BELLS[Math.min(2, bell)].shape();
+    case 'kitchen': return kitchen(n); case 'chime': return chime(); case 'lanterns': return lanterns(); case 'smithy': return smithy(); case 'tower': return BELLS[Math.min(2, bell)].shape();
   }
 }
 

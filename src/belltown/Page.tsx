@@ -12,7 +12,7 @@ import { GOODS, powerOf, type Kind } from './rules/data';
 import { build, draw, newGame, play, plays, type Game } from './rules/game';
 import { BELL, beds, bestLot, canBegin, holds, planOf, type Town } from './rules/town';
 import { checkpoint, load, save } from './save';
-import { GOOD_NAMES, Glyph, GoodArt, PlanArt } from './ui/bits';
+import { Count, GOOD_NAMES, Glyph, GoodArt, PlanArt } from './ui/bits';
 import { Great, Supper } from './ui/Sheets';
 import { Hears, Pile, Plans } from './ui/Side';
 import { World } from './ui/World';
@@ -115,7 +115,7 @@ export function Belltown({ settings }: { settings?: ReactNode }) {
     <header className="fw-top">
       <div className="fw-day"><Icon name={town.night || town.minute >= 1140 ? 'night' : 'sun'} /><b>Day {town.day}</b><span>{town.night ? 'Night' : clock(town.minute)}</span></div>
       <ul className="fw-purse"><li title={`${town.folk.length} people, ${beds(town)} beds`}><Glyph name="folk" /><b key={town.folk.length}>{town.folk.length}</b><small>/{beds(town)}</small></li>
-        {GOODS.map(good => <li key={good} title={`${GOOD_NAMES[good]}. The store holds ${holds(town)}`} className={town.store[good] >= holds(town) ? 'is-full' : ''}><GoodArt good={good} /><b key={town.store[good]}>{town.store[good]}</b></li>)}</ul>
+        {GOODS.map(good => <li key={good} title={`${GOOD_NAMES[good]}. The store holds ${holds(town)}`} className={town.store[good] >= holds(town) ? 'is-full' : ''}><GoodArt good={good} /><Count n={town.store[good]} /></li>)}</ul>
       <div className="fw-tools">
         <button type="button" data-auto-solve className="fw-tool is-wide" title="Tap to play one card, hold to keep playing. Ctrl does the same." onPointerDown={event => { event.currentTarget.setPointerCapture(event.pointerId); auto.press('button'); }}
           onPointerUp={() => auto.release('button')} onPointerCancel={() => auto.release('button')} onContextMenu={event => event.preventDefault()}><Icon name="play" />Auto</button>

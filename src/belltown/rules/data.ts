@@ -29,7 +29,7 @@ export const NEIGHBOURS: number[][] = LOTS.map(({ at }, i) => LOTS.flatMap((lot,
 /* ---------- Goods and buildings ---------- */
 export const GOODS = ['food', 'wood', 'stone'] as const;
 export type Good = typeof GOODS[number];
-export type Kind = 'cottage' | 'garden' | 'woodlot' | 'yard' | 'kitchen' | 'chime' | 'lanterns' | 'tower';
+export type Kind = 'cottage' | 'garden' | 'woodlot' | 'yard' | 'kitchen' | 'chime' | 'lanterns' | 'smithy' | 'tower';
 export interface Plan { name: string; wood: number; stone: number; work: number; /** People who can work here at once. */ jobs: number; makes?: Good; beds?: number; tells: string }
 export const PLANS: Record<Kind, Plan> = {
   cottage: { name: 'Cottage', wood: 14, stone: 0, work: 18, jobs: 0, beds: 4, tells: 'Beds for 4' },
@@ -39,13 +39,14 @@ export const PLANS: Record<Kind, Plan> = {
   kitchen: { name: 'Kitchen', wood: 16, stone: 14, work: 24, jobs: 0, tells: 'Gardens next door give double' },
   chime: { name: 'Chime', wood: 8, stone: 16, work: 18, jobs: 0, tells: 'Passes the bell on next door' },
   lanterns: { name: 'Lanterns', wood: 14, stone: 10, work: 18, jobs: 0, tells: 'The day lasts an hour longer' },
+  smithy: { name: 'Smithy', wood: 14, stone: 18, work: 22, jobs: 0, tells: 'Better gear for travellers each dawn' },
   tower: { name: 'Bell tower', wood: 80, stone: 50, work: 150, jobs: 0, tells: 'The bell carries further' },
 };
 /** The second time the tower is raised it is built of stone. */
 export const GREAT: Plan = { ...PLANS.tower, name: 'Great bell', wood: 220, stone: 300, work: 1000, tells: 'The whole valley hears the bell' };
 /** How many people the town needs before it dreams of a taller bell. */
 export const TOWER_AT = [0, 11, 23] as const;
-export const MOST: Partial<Record<Kind, number>> = { garden: 4, woodlot: 3, yard: 3, kitchen: 2, chime: 2, lanterns: 2 };
+export const MOST: Partial<Record<Kind, number>> = { garden: 4, woodlot: 3, yard: 3, kitchen: 2, chime: 2, lanterns: 2, smithy: 1 };
 /** These can be raised once: the same plan dropped on one that stands gives it as much again. */
 export const RAISES: Kind[] = ['cottage', 'garden', 'woodlot', 'yard'];
 export const TALLEST = 2;

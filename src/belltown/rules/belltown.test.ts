@@ -159,6 +159,9 @@ describe('the whole game', () => {
   it('comes back from a save, and turns away a broken one', () => {
     const game = checkpoint('hamlet', 7);
     expect(restore(JSON.stringify(game))).toEqual({ ...game, ring: null });
-    for (const broken of [null, '', '{', '{}', JSON.stringify({ ...game, version: 2 }), JSON.stringify({ ...game, town: { ...game.town, bell: 9 } }), JSON.stringify({ ...game, seats: [1] })]) expect(restore(broken)).toBeNull();
+    // A game from before anyone could leave town goes on where it was.
+    const old = JSON.parse(JSON.stringify(game)); old.version = 1; delete old.trip; delete old.beats; delete old.town.relics; delete old.town.cleared; delete old.town.trips; old.town.folk.forEach((p: Record<string, unknown>) => { delete p.calling; delete p.level; delete p.gear; });
+    expect(restore(JSON.stringify(old))).toMatchObject({ version: 2, run: game.run, trip: null, town: { day: game.town.day, relics: [], folk: game.town.folk.map(p => ({ name: p.name, coat: p.coat, calling: p.calling, level: 1 })) } });
+    for (const broken of [null, '', '{', '{}', JSON.stringify({ ...game, version: 3 }), JSON.stringify({ ...game, town: { ...game.town, bell: 9 } }), JSON.stringify({ ...game, seats: [1] })]) expect(restore(broken)).toBeNull();
   });
 });

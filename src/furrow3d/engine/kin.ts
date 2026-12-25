@@ -43,11 +43,12 @@ export function cutout(map: THREE.Texture, size: [number, number], key: string, 
     shader.vertexShader = shader.vertexShader.replace('#include <shadowmap_vertex>', 'worldPosition.xyz += uSun * .9;\n#include <shadowmap_vertex>');
   };
   // Seen from the sun, the card turns to face the sun, so its shadow is never a sliver.
-  const shade = paintShadow({ key: many ? 'crowd-cut' : `${key}-cut`, uniforms, vertexHead: `${many ? MANY + CROWD : PLACE} varying vec2 vPic;`, vertex: 'transformed = stood(position, atan(uSun.x, uSun.z)); vPic = uFrame.xy + uv * uFrame.zw;' }, { map, alphaTest: 0.45, side: THREE.DoubleSide });
+  const shade = paintShadow({ key: many ? 'crowd-cut' : `${key}-cut`, uniforms, vertexHead: `${many ? MANY + CROWD : PLACE} varying vec2 vPic;`, vertex: 'transformed = stood(position, atan(uSun.x, uSun.z)); vPic = uFrame.xy + uv * uFrame.zw;' }, { map, side: THREE.DoubleSide });
   const own = shade.onBeforeCompile;
   shade.onBeforeCompile = (shader, renderer) => {
     own(shader, renderer);
-    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vPic;').replace('#include <map_fragment>', 'diffuseColor = texture2D(map, vPic);');
+    // Cut out by hand: the shadow pass takes alphaTest from the material above, which has none.
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vPic;').replace('#include <map_fragment>', 'diffuseColor = texture2D(map, vPic); if (diffuseColor.a < .45) discard;');
   };
   const card = new THREE.PlaneGeometry(1, 1, 6, 1).translate(0, 0.5, 0), mesh = many ? new THREE.InstancedMesh(card, material, many) : new THREE.Mesh(card, material);
   mesh.customDepthMaterial = shade;
