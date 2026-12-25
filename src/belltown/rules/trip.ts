@@ -4,7 +4,7 @@ import { noise } from '../../hollow/rules/table';
 import { FEAT_MOST, FULL, GOODS, LOVED, type Good } from './data';
 import { dressedFor, keeps, keptBy, practise, type Moment } from './folk';
 import { home, someone, type Load, type Person, type Tally, type Town } from './town';
-import { ARMS, CHARMS, FILLS, FOES, FOE_HP, FOE_HURT, FOE_XP, GETS_UP, HOLD, KEPT, KNOWN, LEARNS, METALS, PARTY, PARTY_PULLS, PER_ARM, PER_COAT, PER_LEVEL, PLACES, PROWESS, REELING, REEL_BEATS, ROLES, ROUND, SPRING, STAR_LEVELS, STAY, STEEP, STERN, STROLL, WEAPONS, WILDS, xpFor, type Arm, type Art, type Charm, type FoeKind, type Move, type PlaceId, type RoomKind } from './wilds';
+import { ARMS, CHARMS, FILLS, FOES, FOE_HP, FOE_HURT, FOE_XP, GETS_UP, HOLD, KEPT, KNOWN, LEARNS, METALS, PAIR, PARTY, PARTY_PULLS, PER_ARM, PER_COAT, PER_LEVEL, PLACES, PROWESS, REELING, REEL_BEATS, ROLES, ROUND, SPRING, STAR_LEVELS, STAY, STEEP, STERN, STROLL, WEAPONS, WILDS, xpFor, type Arm, type Art, type Charm, type FoeKind, type Move, type PlaceId, type RoomKind } from './wilds';
 
 export interface Gear { arm: number; coat: number; charm: Charm | '' }
 export interface Fighter { id: number; hp: number; max: number; down: boolean }
@@ -57,13 +57,15 @@ export const partySize = (town: Town) => PARTY + +(keptBy(town, 'guild') > 0);
 /** Places the town knows the way to: each one shows the way to the next, and without a guild hall nobody goes past the second. */
 export const reachable = (town: Town, place: PlaceId) => { const i = PLACES.indexOf(place); return (i < KNOWN || keptBy(town, 'guild') > 0) && (!i || (town.cleared[PLACES[i - 1]] ?? 0) > 0); };
 export const fit = (person: Person) => !person.away && !person.worn;
-export const canGo = (town: Town, who: number[]) => who.length > 0 && who.length <= partySize(town) && new Set(who).size === who.length && who.every(id => town.folk[id] && fit(town.folk[id])) && home(town).length - who.length >= STAY;
+export const canGo = (town: Town, who: number[]) => who.length >= PAIR && who.length <= partySize(town) && new Set(who).size === who.length && who.every(id => town.folk[id] && fit(town.folk[id])) && home(town).length - who.length >= STAY;
 /** Who would step forward: whoever longs for the road, then the most seasoned, and one of each calling if they can. */
 export function volunteers(town: Town): number[] {
-  const eager = (p: Person) => rating(p) + (p.love === 'roam' ? (p.sure ? 3 : 1) : 0) - (keeps(town, p) ? 6 : 0), free = home(town).filter(fit).sort((a, b) => eager(b) - eager(a) || a.id - b.id), size = Math.min(partySize(town), free.length, home(town).length - STAY), picked: Person[] = [];
+  const eager = (p: Person) => rating(p) + (p.love === 'roam' ? (p.sure ? 3 : 1) : 0) - (keeps(town, p) ? 6 : 0) - 0.1 * FIRST.indexOf(p.calling), free = home(town).filter(fit).sort((a, b) => eager(b) - eager(a) || a.id - b.id), size = Math.min(partySize(town), free.length, home(town).length - STAY), picked: Person[] = [];
   while (picked.length < size) picked.push(free.find(p => !picked.includes(p) && !picked.some(q => q.calling === p.calling)) ?? free.find(p => !picked.includes(p))!);
   return picked.map(p => p.id).sort((a, b) => ORDER.indexOf(town.folk[a].calling) - ORDER.indexOf(town.folk[b].calling));
 }
+/** All else being equal: someone who hits, then someone to stand in front. */
+const FIRST = ['blade', 'guard', 'lamp', 'herb'];
 /** Front to back. */
 const ORDER = ['guard', 'blade', 'lamp', 'herb'];
 const roll = (trip: Trip) => noise(trip.seed ^ 0x77a1, trip.rolls++);
@@ -86,8 +88,8 @@ function meet(trip: Trip, room: RoomKind): Foe[] {
   const any = () => foes[Math.floor(roll(trip) * foes.length)];
   if (room === 'boss') return [one(boss)];
   if (room === 'brute') return [one(foes[0], 1.8), one(any(), 0.8)];
-  // The first fight of a trip is always the place's own common sort.
-  const row = [one(trip.room ? any() : foes[0]), one(any())];
+  // The first fight of a trip is always the place's own common sort, with a young one behind it.
+  const row = [one(trip.room ? any() : foes[0]), one(any(), trip.room ? 1 : 0.65)];
   if (rooms.slice(0, trip.room).some(kind => kind === 'fight' || kind === 'brute')) row.push(one(foes[1], 0.6));
   // They do not all land at once.
   row.forEach((foe, i) => { foe.wait += i * 2; });

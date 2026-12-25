@@ -4,12 +4,14 @@ import { restore } from '../save';
 import { TIMES } from './data';
 import { depart, draw, newGame, onward, play, plays, ringOut, tokenOf, turnBack, wild, worthOf, type Game } from './game';
 import { front } from '../../hollow/rules/table';
-import { assign, home, none, type Town } from './town';
+import { assign, home, none, someone, type Town } from './town';
 import { artOf, blowOf, canGo, comeHome, emptyPot, fit, healthOf, knows, levelOf, march, might, moving, partySize, reachable, setOut, sound, standing, threat, tierAt, volunteers, type Beat, type Foe, type Trip } from './trip';
 import { ARMS, CALLINGS, FILLS, FOES, HOLD, LEARNS, PARTY, PLACES, REEL_BEATS, REELING, ROLES, ROUND, STAR_LEVELS, STAY, WILDS, xpFor } from './wilds';
 
+/** A game a few days on: eight live here, so a full party can go. */
+const begun = (seed: number): Game => { const game = newGame(seed), town = { ...game.town, folk: [...game.town.folk] }; while (town.folk.length < 8) town.folk.push(someone(town, town.folk.length)); return { ...game, town }; };
 const seasoned = (town: Town, level: number, tier = 0): Town => ({ ...town, folk: town.folk.map((p, i) => ({ ...p, calling: CALLINGS[i % 4], level, worn: false, gear: { arm: tier, coat: tier, charm: '' } })) });
-const out = (seed = 7, level = 1, place: Trip['place'] = 'whisper', tier = 0) => { const town = seasoned(newGame(seed).town, level, tier); return { town, trip: setOut(town, place, [1, 0, 2], 41) }; };
+const out = (seed = 7, level = 1, place: Trip['place'] = 'whisper', tier = 0) => { const town = seasoned(begun(seed).town, level, tier); return { town, trip: setOut(town, place, [1, 0, 2], 41) }; };
 /** On to the first thing in the way. */
 const facing = (at = out()) => march(at.trip, at.town);
 /** A round of the fight, and every beat in it. */
@@ -19,26 +21,26 @@ function round(trip: Trip, town: Town, got: Partial<Record<'sword' | 'shield' | 
   return { trip, town, beats };
 }
 const foe = (kind: Foe['kind'], hp: number, more: Partial<Foe> = {}): Foe => ({ kind, hp, max: hp, beat: 0, wait: FOES[kind].moves[0].in, reeling: 0, steady: false, ...more });
-const underway = (seed = 7): Game => { const game = newGame(seed), who = volunteers(game.town); let next = depart(game, 'whisper', who); while (next.trip && moving(next.trip)) next = onward(next); return next; };
+const underway = (seed = 7): Game => { const game = begun(seed), who = volunteers(game.town); let next = depart(game, 'whisper', who); while (next.trip && moving(next.trip)) next = onward(next); return next; };
 
 describe('setting out', () => {
   it('sends one of each calling if it can, and never empties the town', () => {
-    const { town } = newGame(7), who = volunteers(town), callings = who.map(id => town.folk[id].calling);
+    const { town } = begun(7), who = volunteers(town), callings = who.map(id => town.folk[id].calling);
     expect(canGo(town, who)).toBe(true); expect(who.length).toBeLessThanOrEqual(partySize(town)); expect(home(town).length - who.length).toBeGreaterThanOrEqual(STAY);
     expect(new Set(callings).size).toBe(Math.min(callings.length, new Set(town.folk.map(p => p.calling)).size));
-    expect(canGo(town, [])).toBe(false); expect(canGo(town, [who[0], who[0]])).toBe(false); expect(canGo(town, town.folk.map(p => p.id))).toBe(false);
+    expect(who).toHaveLength(PARTY); expect(canGo(town, [])).toBe(false); expect(canGo(town, [who[0]])).toBe(false); expect(canGo(town, [who[0], who[0]])).toBe(false); expect(canGo(town, town.folk.map(p => p.id))).toBe(false);
   });
   it('leaves the tired at home, and the ones who are out', () => {
-    const { town } = newGame(7), [a] = volunteers(town), tired = { ...town, folk: town.folk.map(p => (p.id === a ? { ...p, worn: true } : p)) };
-    expect(fit(tired.folk[a])).toBe(false); expect(volunteers(tired)).not.toContain(a); expect(canGo(tired, [a])).toBe(false);
+    const { town } = begun(7), [a] = volunteers(town), tired = { ...town, folk: town.folk.map(p => (p.id === a ? { ...p, worn: true } : p)) };
+    expect(fit(tired.folk[a])).toBe(false); expect(volunteers(tired)).not.toContain(a); expect(canGo(tired, volunteers(town))).toBe(false);
   });
   it('finds each place by way of the one before, and needs a guild hall for the far ones', () => {
-    const { town } = newGame(7);
+    const { town } = begun(7);
     expect(PLACES.filter(p => reachable(town, p))).toEqual(['whisper']); expect(PLACES.filter(p => reachable({ ...town, cleared: { whisper: 1, hill: 1 } }, p))).toEqual(['whisper', 'hill']);
     expect(levelOf({ place: 'hill', stars: 2 })).toBe(WILDS.hill.level + 2 * STAR_LEVELS);
   });
   it('takes them off the work in town, and only one party goes at a time', () => {
-    const game = newGame(7), who = volunteers(game.town), next = depart(game, 'whisper', who);
+    const game = begun(7), who = volunteers(game.town), next = depart(game, 'whisper', who);
     expect(next.town.folk.filter(p => p.away).map(p => p.id).sort()).toEqual([...who].sort());
     expect(depart(next, 'whisper', volunteers(next.town))).toBe(next); expect(depart(game, 'root', who)).toBe(game);
   });
@@ -111,7 +113,7 @@ describe('growing', () => {
     expect(end.trip.learned.map(l => l.art)).toEqual(end.trip.party.map(f => artOf(end.town.folk[f.id], 2).name));
   });
   it('makes them stronger with levels and with what they carry', () => {
-    const { town } = newGame(7), [p] = town.folk, up = { ...p, level: 8 }, armed = { ...up, gear: { arm: 4, coat: 4, charm: 'heartstone' as const } };
+    const { town } = begun(7), [p] = town.folk, up = { ...p, level: 8 }, armed = { ...up, gear: { arm: 4, coat: 4, charm: 'heartstone' as const } };
     expect(might(town, up)).toBeGreaterThan(might(town, p)); expect(might(town, armed)).toBeGreaterThan(might(town, up)); expect(healthOf(armed)).toBeGreaterThan(healthOf(up)); expect(tierAt(20)).toBeGreaterThan(tierAt(1)); expect(HOLD).toBeGreaterThan(0); expect(PARTY).toBe(3); expect(Object.keys(ROLES)).toHaveLength(4);
   });
   it('brings home the boss\'s relic the first time, a charm and better gear, and finds the place harder after', () => {
@@ -139,7 +141,7 @@ describe('the same road twice', () => {
     expect(restore(JSON.stringify({ ...met, trip: { ...met.trip!, place: 'nowhere' } }))).toBeNull(); expect(draw(back).turned).toBe(draw(met).turned);
   });
   it('opens games saved before there was a road', () => {
-    const { trip: _, beats: __, beaten: ___, tale: ____, tales: _____, no: ______, ...old } = newGame(7), got = { food: 1, wood: 2, stone: 0, build: 3 }, back = restore(JSON.stringify({ ...old, version: 4, shift: { ...old.shift, got } }))!;
+    const { trip: _, beats: __, beaten: ___, tale: ____, tales: _____, no: ______, ...old } = begun(7), got = { food: 1, wood: 2, stone: 0, build: 3 }, back = restore(JSON.stringify({ ...old, version: 4, shift: { ...old.shift, got } }))!;
     expect(back).toMatchObject({ version: 5, trip: null, no: old.shift.no, shift: { got: { ...got, sword: 0 } } }); expect(depart(back, 'whisper', volunteers(back.town)).trip).not.toBeNull(); assign(back.town);
   });
 });

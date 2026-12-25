@@ -85,7 +85,7 @@ const PARTS = '.fw-day, .fw-purse, .fw-tool, .fw-slate, .fw-say, .fw-column, .fw
     await out.keyboard.press('d'); await out.locator('.bt-setout .bt-people button').nth(2).click();
     await audit(out, `${tag}-setout`, '.bt-setout', '.bt-setout h2, .bt-places li, .bt-people li, .bt-about, .bt-pages, .fw-close, .bt-setout > .fw-button'); await out.keyboard.press('Escape');
     await patch(out, "({ ...g, tales: g.tales + 1, tale: { place: 'works', stars: 1, won: true, fell: false, party: [1, 0, 3, 2], haul: { food: 288, wood: 288, stone: 188 }, found: [11, 12], gear: [{ who: 1, slot: 'arm', tier: 8, charm: '' }, { who: 2, slot: 'charm', tier: 0, charm: 'heartstone' }], learned: [1, 0, 3, 2].map(who => ({ who, level: 24, art: 'Stand Fast' })), relic: true, loves: [] } })");
-    await out.waitForSelector('.bt-home', { timeout: 9000 }); await audit(out, `${tag}-home`); await out.close();
+    await out.waitForSelector('.bt-home', { timeout: 9000 }); await out.waitForTimeout(900); await audit(out, `${tag}-home`); await out.close();
     await first.locator('.fw-tool').last().click();
     await audit(first, `${tag}-menu`, '.fw-sheet', '.fw-sheet h2, .fw-sums li, .fw-button, .fw-close');
     await Promise.all([first, night, tower].map(page => page.close()));
@@ -147,7 +147,8 @@ const PARTS = '.fw-day, .fw-purse, .fw-tool, .fw-slate, .fw-say, .fw-column, .fw
     expect(/Fern/.test(await page.locator('.bt-about').textContent()), 'the town book opens from the head count and tells about whoever is tapped');
     await page.keyboard.press('Escape'); expect(await page.locator('.bt-book').count() === 0, 'Escape closes it');
     // Out of the gate and back again.
-    await patch(page, "({ ...g, queue: [], town: { ...g.town, trips: 1, night: false, folk: g.town.folk.map(p => ({ ...p, worn: false })) } })");
+    await page.keyboard.press('d'); expect(await page.locator('.bt-setout').count() === 0 && await page.locator('.bt-road').count() === 0, 'while the town is too small to spare anyone there is no way out');
+    await patch(page, "({ ...g, queue: [], town: { ...g.town, night: false, folk: [...g.town.folk, ...g.town.folk.slice(0, 3).map((p, i) => ({ ...p, id: g.town.folk.length + i }))].map(p => ({ ...p, worn: false })) } })");
     await page.keyboard.press('d'); await page.locator('.bt-setout > .fw-button').click(); await page.waitForTimeout(80);
     expect((await state(page)).trip?.place === 'whisper' && (await state(page)).town.folk.some(p => p.away), 'D opens the way out, and a party sets out from there');
     await page.waitForFunction(() => window.__belltown.live().trip?.stage === 'face', null, { timeout: 9000 });

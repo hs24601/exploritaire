@@ -8,6 +8,8 @@ export const ARMS: Arm[] = ['sword', 'shield', 'heart', 'flame'];
 export const ARM_NAMES: Record<Arm, string> = { sword: 'swords', shield: 'shields', heart: 'hearts', flame: 'flames' };
 /** How many go, and how many once there is a guild hall. The town keeps at least this many hands at home. */
 export const PARTY = 3;
+/** Nobody goes alone. */
+export const PAIR = 2;
 export const STAY = 4;
 /** Stock cards in the party's shift, and what one card of it holds before anyone's level counts. */
 export const PARTY_PULLS = 2;

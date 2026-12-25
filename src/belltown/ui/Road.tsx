@@ -5,7 +5,7 @@ import { GOODS } from '../rules/data';
 import { keptBy } from '../rules/folk';
 import { home, type Person, type Town } from '../rules/town';
 import { artOf, canGo, fit, gearName, knows, levelOf, partySize, rating, reachable, volunteers, type Tale, type Trip } from '../rules/trip';
-import { CHARMS, FOES, METALS, PLACES, ROLES, WEAPONS, WILDS, type PlaceId, type RoomKind } from '../rules/wilds';
+import { CHARMS, FOES, METALS, PAIR, PLACES, ROLES, WEAPONS, WILDS, type PlaceId, type RoomKind } from '../rules/wilds';
 import { Glyph, GoodArt, PlaceArt } from './bits';
 import { Face } from './Folk';
 
@@ -44,8 +44,8 @@ export function SetOut({ town, onGo, onClose }: { town: Town; onGo: (place: Plac
     <p className="bt-about"><b>{WILDS[place].name}</b> {delve ? 'Delve' : 'Trail'}, level {level}, {rooms.length} rooms. {FOES[boss].name} waits at the end. {town.relics.includes(place) ? `Harder than last time, with better gear.` : `${relic}: ${gives.toLowerCase()}.`}</p>
     <ul className="bt-people">{shown.map(person => <li key={person.id}><button type="button" className={who.includes(person.id) ? 'is-on' : ''} aria-pressed={who.includes(person.id)} onClick={() => swap(person.id)}><Face person={person} /><b>{person.name}</b><small>{ROLES[person.calling].brief ?? ROLES[person.calling].name} {person.level}</small></button></li>)}</ul>
     {pages > 1 && <nav className="bt-pages"><button type="button" className="fw-button" disabled={!page} onClick={() => setPage(page - 1)}>Back</button><span>{page + 1} of {pages}</span><button type="button" className="fw-button" disabled={page >= pages - 1} onClick={() => setPage(page + 1)}>More</button></nav>}
-    <p className="bt-about" role="status">{on !== null ? able(town.folk[on]) : <>{who.length} of {size} go. {odds}{keptBy(town, 'guild') ? '' : ' A guild hall would send one more, and further.'}</>}</p>
-    <button type="button" className="fw-button is-main" disabled={!canGo(town, who)} onClick={() => onGo(place, who)}>{who.length ? 'Set out' : 'Pick who goes'}</button>
+    <p className="bt-about" role="status">{on !== null ? able(town.folk[on]) : <>{who.length} of {size} go. {who.length < PAIR ? 'Nobody goes alone.' : !canGo(town, who) ? 'Four have to stay and mind the town.' : <>{odds}{keptBy(town, 'guild') ? '' : ' A guild hall would send one more, and further.'}</>}</>}</p>
+    <button type="button" className="fw-button is-main" disabled={!canGo(town, who)} onClick={() => onGo(place, who)}>{who.length < PAIR ? 'Pick who goes' : 'Set out'}</button>
   </section></div>;
 }
 

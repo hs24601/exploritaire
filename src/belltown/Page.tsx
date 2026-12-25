@@ -12,7 +12,7 @@ import { AGES, FEATS, FINDS, GOODS, MASTER, TRADES, powerOf, type Kind, type Tra
 import { SETS, skillOf, stepsOf, wanted } from './rules/folk';
 import { build, depart, draw, newGame, onward, play, plays, turnBack, wild, work, type Game, type Token } from './rules/game';
 import { BELL, beds, bestLot, canBegin, holds, planOf, type Town } from './rules/town';
-import { moving, threat, type Beat } from './rules/trip';
+import { canGo, moving, threat, volunteers, type Beat } from './rules/trip';
 import type { PlaceId } from './rules/wilds';
 import { checkpoint, load, save } from './save';
 import { Count, FeatMark, GOOD_NAMES, Glyph, GoodArt, PlanArt, TradeArt } from './ui/bits';
@@ -169,7 +169,7 @@ export function Belltown({ settings }: { settings?: ReactNode }) {
       if (event.key >= '1' && event.key <= '7') send(Number(event.key) - 1);
       else if (event.code === 'Space' && !(event.target as Element).closest?.('button')) { event.preventDefault(); turn(); }
       else if (letter === 'r') ease();
-      else if (letter === 'd' && !live().trip) setSetting(true);
+      else if (letter === 'd' && !live().trip && canGo(live().town, volunteers(live().town))) setSetting(true);
       else if (event.key.length === 1 && key >= 0 && live().town.offer[key]) place(live().town.offer[key]);
     };
     window.addEventListener('keydown', down);
