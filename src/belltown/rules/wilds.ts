@@ -78,17 +78,17 @@ export const FOES: Record<FoeKind, FoeDef> = {
   wisp: { name: 'Wisp', hp: 34, moves: [m('strike', 12, 4), m('sap', 8, 3)] },
   golem: { name: 'Golem', hp: 74, moves: [m('slam', 10, 5)] },
   thorn: { name: 'Khadling', hp: 52, moves: [m('strike', 13, 4), m('bind', 1, 3)], trick: { kind: 'root', n: 0 } },
-  kingslime: { name: 'King Slime', hp: 160, boss: true, trick: { kind: 'split', n: 2 }, moves: [m('strike', 15, 4), m('slam', 7, 4)] },
-  oldcap: { name: 'Old Cap', hp: 200, boss: true, trick: { kind: 'spore', n: 2 }, moves: [m('slam', 9, 3), m('sap', 10, 3), m('strike', 20, 3)] },
-  moonwisp: { name: 'The Moon Wisp', hp: 215, boss: true, trick: { kind: 'dark', n: 2 }, moves: [m('strike', 21, 3), m('sap', 14, 2), m('slam', 10, 3)] },
-  warden: { name: 'Stone Warden', hp: 290, boss: true, trick: { kind: 'stone', n: 2 }, moves: [m('slam', 13, 4), m('strike', 26, 3)] },
-  oldroot: { name: 'The Old Root', hp: 310, boss: true, trick: { kind: 'root', n: 1 }, moves: [m('bind', 2, 2), m('strike', 24, 3), m('slam', 13, 3)] },
+  kingslime: { name: 'King Slime', hp: 210, boss: true, trick: { kind: 'split', n: 2 }, moves: [m('strike', 15, 4), m('slam', 7, 4)] },
+  oldcap: { name: 'Old Cap', hp: 260, boss: true, trick: { kind: 'spore', n: 2 }, moves: [m('slam', 9, 3), m('sap', 10, 3), m('strike', 20, 3)] },
+  moonwisp: { name: 'The Moon Wisp', hp: 280, boss: true, trick: { kind: 'dark', n: 2 }, moves: [m('strike', 21, 3), m('sap', 14, 2), m('slam', 10, 3)] },
+  warden: { name: 'Stone Warden', hp: 375, boss: true, trick: { kind: 'stone', n: 2 }, moves: [m('slam', 13, 4), m('strike', 26, 3)] },
+  oldroot: { name: 'The Old Root', hp: 405, boss: true, trick: { kind: 'root', n: 1 }, moves: [m('bind', 2, 2), m('strike', 24, 3), m('slam', 13, 3)] },
 };
 /** How much more each level gives a foe: health, and weight behind its blows. People grow in level and in gear, so foes grow faster than in a straight line. */
 export const FOE_HP = 0.24;
-export const STEEP = 1.65;
+export const STEEP = 1.85;
 export const FOE_HURT = 0.2;
-export const STERN = 1.6;
+export const STERN = 2.3;
 export const FOE_XP = 5;
 /** A streak of the party's that reaches its second step breaks a foe: it loses the move it was about to make, and takes this much more until it is up again. The move after that cannot be broken, so guards still count. */
 export const REELING = 1.5;

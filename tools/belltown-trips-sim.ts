@@ -12,7 +12,7 @@ const mid = (list: number[], q = 0.5) => list.slice().sort((a, b) => a - b)[Math
 interface Row { tries: number; won: number; first: number; games: number; rating: number[]; rounds: number[]; day: number[]; fell: Record<string, number>; spare: number[] }
 const all: Partial<Record<PlaceId, Row>> = {}, cleared: number[] = [], cards: number[] = [];
 for (let g = 0; g < GAMES; g++) {
-  let game = newGame(500 + g * 7919), at: Row | null = null, tried = new Set<string>(), away = 0, last = '';
+  let game = newGame(500 + (g + Number(process.env.FROM ?? 0)) * 7919), at: Row | null = null, tried = new Set<string>(), away = 0, last = '';
   while (game.town.day <= DAYS && game.town.relics.length < PLACES.length) {
     const was = game;
     if (!game.town.places.some(p => !p.done)) for (const kind of game.town.offer) { const lot = bestLot(game.town, kind); if (canBegin(game.town, kind, lot)) { game = build(game, kind, lot); break; } }
