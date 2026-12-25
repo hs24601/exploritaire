@@ -1,23 +1,26 @@
-// Beside the cards: who the next card will move, the stock, and the three plans the town would like.
+// Beside the cards: what this shift has collected, the stock, and the three plans the town would like.
 import type { PointerEvent } from 'react';
-import { Star } from '../../furrow/ui/bits';
-import { DRAW_TIME, SITES, TOWER_AT, powerOf, type Kind } from '../rules/data';
-import { answering, costOf, planOf, sites, type Town } from '../rules/town';
-import { Glyph, GoodArt, PlanArt } from './bits';
+import { SITES, TOWER_AT, TRADES, type Kind } from '../rules/data';
+import type { Shift } from '../rules/game';
+import { costOf, planOf, sites, type Town } from '../rules/town';
+import { Count, Glyph, GoodArt, PlanArt, TRADE_NAMES, TradeArt } from './bits';
 
-/** Who will answer the next card. A longer streak rings louder, and more of the town hears. */
-export function Hears({ town, run }: { town: Town; run: number }) {
-  const power = powerOf(run + 1);
-  return <div className="fw-now bt-hears" aria-live="polite" title="Everyone who hears the bell does one thing. A streak makes it louder.">
-    <Glyph name="bell" /><b>{answering(town, power)}</b><span>of {town.folk.length} hear</span><Star power={power} />
-  </div>;
+/** Everything the cards of this shift have given its line to do. The bar is what is left of the shift at work. */
+export function Tokens({ shift, left }: { shift: Shift; left: number }) {
+  const shown = TRADES.filter(trade => shift.got[trade] > 0 || shift.loads.some(load => load.trade === trade));
+  return <ul className="fw-now bt-got" aria-label="Collected for the next shift">
+    {shown.map(trade => <li key={trade} data-trade={trade} title={`${shift.got[trade]} ${TRADE_NAMES[trade]}`}><TradeArt trade={trade} /><Count n={shift.got[trade]} /></li>)}
+    <i className="bt-left" style={{ scale: `${left} 1` }} />
+  </ul>;
 }
 
-export function Pile({ refTo, onDown, onKey }: { refTo: (el: HTMLElement | null) => void; onDown: (event: PointerEvent) => void; onKey: () => void }) {
-  return <button type="button" className="fw-stock" aria-label="New foundation cards" title={`New foundation cards. The bell rests: the streak ends and ${DRAW_TIME} minutes go by`}
+/** The stock of this shift. When it has run out, what is left is the bell pull. */
+export function Pile({ shift, struck, refTo, onDown, onKey }: { shift: Shift; struck: number; refTo: (el: HTMLElement | null) => void; onDown: (event: PointerEvent) => void; onKey: () => void }) {
+  const { pulls, cards } = shift;
+  return <button type="button" className={`fw-stock bt-pull${pulls ? '' : ' is-bell'}`} style={{ '--wind': 1 - Math.exp(-cards / 14) } as React.CSSProperties} aria-label={pulls ? `New foundation cards. ${pulls} left this shift` : 'Ring the bell'} title={pulls ? 'New foundation cards. The streak ends' : 'Ring the bell: this shift goes to work, and the next one lines up'}
     onPointerDown={onDown} onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); onKey(); } }}>
-    {[0, 1, 2].map(n => <i key={n} style={{ '--n': n } as React.CSSProperties} />)}
-    <span ref={refTo} className="fw-card is-back" /><b><Glyph name="bell" /></b>
+    {Array.from({ length: Math.min(4, pulls) }, (_, n) => <i key={n} style={{ '--n': n } as React.CSSProperties} />)}
+    <span ref={refTo} className={`fw-card ${pulls ? 'is-back' : 'bt-rope'}`} /><b>{pulls || <em key={struck}><Glyph name="bell" /></em>}</b>
   </button>;
 }
 

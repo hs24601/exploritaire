@@ -66,9 +66,12 @@ export const front = (table: Table, column: number): TableCard | undefined => {
   return cards?.[cards.length - 1];
 };
 
+/** A foundation holding a wild card takes anything. */
+export const WILD = 0 as Rank;
+
 export const fits = (table: Table, column: number, foundation: Rank): boolean => {
   const card = front(table, column);
-  return !!card && !table.bound[column] && adjacent(card.rank, foundation, true);
+  return !!card && !table.bound[column] && (foundation === WILD || adjacent(card.rank, foundation, true));
 };
 
 export interface Play { column: number; seat: number }

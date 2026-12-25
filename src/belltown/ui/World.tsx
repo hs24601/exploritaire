@@ -1,25 +1,24 @@
 // The town on its canvas, and the few words that float over it.
 import { useEffect, useLayoutEffect, useRef } from 'react';
-import { Star } from '../../furrow/ui/bits';
 import { Pin, useScene } from '../../furrow3d/Scene';
 import { useLook } from '../../furrow3d/useLook';
 import { setDropResolver } from '../../village/ui/drag';
-import { LOTS, NEIGHBOURS, PLANS, type Kind } from '../rules/data';
-import { BELL, placeAt, planOf, sites, spotOf, type Ring, type Town } from '../rules/town';
+import { NEIGHBOURS, PLANS, TRADES, powerOf, type Kind } from '../rules/data';
+import { BELL, hears, placeAt, planOf, sites, spotOf, type Ring, type Tally, type Town } from '../rules/town';
 import { createStage, loadPictures } from '../world/stage';
 import { Glyph } from './bits';
 
-/** What a lot is worth to a plan: the streak it takes for the bell to reach it, and the neighbours it helps. */
-function worth(town: Town, kind: Kind, lot: number): { needs: number; more: string } {
-  const needs = lot === BELL ? 1 : Math.max(1, LOTS[lot].ring - town.bell + 1), next = lot === BELL ? [] : NEIGHBOURS[lot].map(n => placeAt(town, n)).filter(p => !!p);
+/** What a lot is worth to a plan: whether the bell is heard there, and the neighbours it helps. */
+function worth(town: Town, kind: Kind, lot: number): { heard: boolean; more: string } {
+  const heard = kind === 'chime' || hears(town, lot), next = lot === BELL ? [] : NEIGHBOURS[lot].map(n => placeAt(town, n)).filter(p => !!p);
   const count = (test: (kind: Kind) => boolean) => next.filter(p => test(p.kind)).length;
   const beside = (n: number, what: string) => (n ? `${n} ${what}${n > 1 ? 's' : ''} double` : '');
   // Dropped on one that stands already, a plan raises it a level.
-  if (placeAt(town, lot)) return { needs, more: PLANS[kind].beds ? `Raise it: ${PLANS[kind].beds} more beds` : `Raise it: ${PLANS[kind].jobs} more at work` };
-  return { needs, more: kind === 'kitchen' ? beside(count(k => k === 'garden'), 'garden') : kind === 'garden' && count(k => k === 'kitchen') ? 'Kitchen doubles it' : kind === 'chime' ? `${count(k => k !== 'chime')} next door hear it` : kind !== 'cottage' && PLANS[kind].jobs && count(k => k === 'chime') ? 'A chime rings here' : '' };
+  if (placeAt(town, lot)) return { heard, more: PLANS[kind].beds ? `Raise it: ${PLANS[kind].beds} more beds` : `Raise it: ${PLANS[kind].jobs} more at work` };
+  return { heard, more: kind === 'kitchen' ? beside(count(k => k === 'garden'), 'garden') : kind === 'garden' && count(k => k === 'kitchen') ? 'Kitchen doubles it' : kind === 'chime' ? `${count(k => k !== 'chime')} next door hear it` : '' };
 }
 
-export function World({ town, ring, rings, planning, over }: { town: Town; ring: Ring | null; rings: number; planning: Kind | null; over: number }) {
+export function World({ town, ring, rings, line, cards, got, run, struck, tone, crew, planning, over }: { town: Town; ring: Ring | null; rings: number; /** Who is waiting for the bell. */ line: number[]; cards: number; /** What the cards have brought so far. */ got: Tally; run: number; struck: number; tone: number; /** Who has just been rung for. */ crew: number[]; planning: Kind | null; over: number }) {
   const host = useRef<HTMLElement>(null), canvas = useRef<HTMLCanvasElement>(null), latest = useRef(town);
   latest.current = town;
   const { scene: stage, trouble, round } = useScene(host, canvas, async (drawing, level, calm) => {
@@ -29,7 +28,14 @@ export function World({ town, ring, rings, planning, over }: { town: Town; ring:
   }, '__town');
   const seen = useRef(rings);
   // Placing a plan changes the town without a ring; the bell should not sound twice.
-  useLayoutEffect(() => { const rung = seen.current !== rings; seen.current = rings; stage?.sync(town, rung ? ring : 'quiet'); }, [town]);
+  useLayoutEffect(() => { const worked = seen.current !== rings; seen.current = rings; stage?.sync(town, worked ? ring : 'quiet'); }, [town]);
+  // Every card draws the bell a little further back, and the end of the shift lets it go.
+  const rung = useRef(struck), had = useRef(got);
+  useLayoutEffect(() => {
+    const trade = TRADES.find(t => got[t] > had.current[t]); had.current = got; if (trade) stage?.nod(trade);
+    if (rung.current !== struck) { rung.current = struck; stage?.strike(tone, crew); }
+    stage?.wind(line, cards, powerOf(run));
+  }, [stage, line.join(), cards, run, struck]);
   useLayoutEffect(() => { stage?.plan(planning, over); }, [stage, planning, over, town]);
   useEffect(() => { const el = canvas.current; return el ? setDropResolver(el, (x, y) => { const box = el.getBoundingClientRect(); return { drop: 'town', index: stage?.lotAt(x - box.left, y - box.top) ?? -1 }; }) : undefined; }, [stage]);
   const looking = useLook(stage?.view);
@@ -39,7 +45,7 @@ export function World({ town, ring, rings, planning, over }: { town: Town; ring:
     <canvas key={round} ref={canvas} className="f3-canvas" {...looking} />
     {!planning && sites(town).map(place => { const [x, z] = spotOf(place.lot), at = place.lot === BELL ? height + 0.8 : place.level > 1 ? 4 : 2.9; return <Pin key={place.lot} scene={stage} x={x} z={z} up={at}><span className="fw-bar f3-site bt-site"><i style={{ width: `${place.work / place.need.work * 100}%` }} /></span></Pin>; })}
     {planning && <p className="bt-told"><b>{planOf(town, planning).name}</b>{planOf(town, planning).tells}</p>}
-    {tip && <Pin scene={stage} x={spotOf(lot)[0]} z={spotOf(lot)[1]} up={lot === BELL ? 7 : placeAt(town, lot) ? 4.2 : 3.4}><span className="bt-tip"><Glyph name="bell" />{tip.needs > 1 ? <Star power={tip.needs} /> : 'Every card'}{tip.more && <em>{tip.more}</em>}</span></Pin>}
+    {tip && <Pin scene={stage} x={spotOf(lot)[0]} z={spotOf(lot)[1]} up={lot === BELL ? 7 : placeAt(town, lot) ? 4.2 : 3.4}><span className="bt-tip"><Glyph name="bell" />{tip.heard ? 'In earshot' : 'Out of earshot: half loads'}{tip.more && <em>{tip.more}</em>}</span></Pin>}
     {trouble && <p className="f3-trouble">The 3D view needs WebGL 2, which is off in this browser.</p>}
   </section>;
 }

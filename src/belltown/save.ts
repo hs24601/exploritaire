@@ -1,27 +1,30 @@
 import { plan as pick } from '../furrow/rules/solver';
-import { LOTS } from './rules/data';
-import { build, draw, newGame, play, plays, type Game } from './rules/game';
-import { bestLot, canBegin, someone } from './rules/town';
-import { CALLINGS, WILDS } from './rules/wilds';
+import { DAWN, DUSK, FINDS, LOTS, SHIFTS, type Find } from './rules/data';
+import { build, draw, lineUp, newGame, play, plays, work, type Game } from './rules/game';
+import { bestLot, canBegin, someone, type Town } from './rules/town';
+import { CALLINGS } from './rules/wilds';
 
 export const SAVE_KEY = 'exploritaire.belltown.v1';
 
-/** Games begun before anyone could leave town: everyone gets a calling, and nobody has been anywhere. */
-function catchUp(game: Game) {
-  if ((game.version as number) !== 1) return game;
-  const { town } = game, { rolls } = town, folk = town.folk?.map((person, i) => ({ ...someone(town, i), ...person }));
-  return { ...game, version: 2 as const, town: { ...town, rolls, folk, trips: 0, cleared: {}, relics: [] }, trip: null, beats: [], beaten: 0 };
+/** Games from when the bell rang for every card: the town stays as it stands, and its next shift lines up. */
+function catchUp(old: Game): Game {
+  if (!old || (old.version as number) > 2) return old;
+  const { town, seed, table, seats, turned } = old as Game, { rolls } = town;
+  const next: Town = { ...town, rolls, folk: town.folk.map((person, i) => ({ ...someone(town, i), ...person })), banked: 0, trips: 0, cleared: {}, relics: [], found: (Object.keys(FINDS) as Find[]).filter(id => FINDS[id].plan && [...town.offer, ...town.places.map(p => p.kind)].includes(FINDS[id].plan!)) };
+  const no = town.night ? town.day * SHIFTS : (town.day - 1) * SHIFTS + Math.min(SHIFTS - 1, Math.floor((town.minute - DAWN) / (DUSK - DAWN) * SHIFTS));
+  return { ...newGame(seed), town: next, table, seats, turned, queue: [], shift: lineUp(next, no) };
 }
 /** Reads a save back, or null when it is missing or from another shape of the game. */
 export function restore(raw: string | null): Game | null {
   if (!raw) return null;
   try {
     const game = catchUp(JSON.parse(raw) as Game), town = game?.town;
-    const whole = game?.version === 2 && Number.isFinite(game.seed) && game.table?.columns?.length === 7 && game.seats?.length === 2 && Number.isFinite(game.run)
-      && [town?.day, town?.minute, town?.bell, town?.store?.food, town?.store?.wood, town?.store?.stone].every(n => Number.isFinite(n) && n! >= 0) && town.bell >= 1 && town.bell <= 3
-      && town.folk?.length > 0 && Array.isArray(town.offer) && town.places?.every(p => (p.lot === 99 || (p.lot >= 0 && p.lot < LOTS.length)) && !!p.kind && p.level > 0 && !!p.need)
-      && town.folk.every(p => CALLINGS.includes(p.calling) && p.level > 0 && !!p.gear) && Array.isArray(town.relics) && (!game.trip || (!!WILDS[game.trip.place] && game.trip.party.every(f => !!town.folk[f.id])));
-    return whole ? { ...game, ring: null, beats: [] } : null;
+    const whole = game?.version === 3 && Number.isFinite(game.seed) && game.table?.columns?.length === 7 && game.seats?.length === 2 && Number.isFinite(game.run) && Number.isFinite(game.wilds)
+      && [game.shift, ...game.queue].every(shift => Number.isFinite(shift.no) && shift.crew.every(id => !!town.folk[id])) && game.shift.loads.length > 0
+      && [town?.day, town?.minute, town?.bell, town?.store?.food, town?.store?.wood, town?.store?.stone, town?.banked].every(n => Number.isFinite(n) && n! >= 0) && town.bell >= 1 && town.bell <= 3
+      && town.folk?.length > 0 && Array.isArray(town.offer) && Array.isArray(town.found) && Array.isArray(town.relics) && town.places?.every(p => (p.lot === 99 || (p.lot >= 0 && p.lot < LOTS.length)) && !!p.kind && p.level > 0 && !!p.need)
+      && town.folk.every(p => CALLINGS.includes(p.calling) && p.level > 0 && !!p.gear);
+    return whole ? { ...game, ring: null, gift: null } : null;
   } catch { return null; }
 }
 export function load(): Game | null { try { return restore(localStorage.getItem(SAVE_KEY)); } catch { return null; } }
@@ -34,7 +37,8 @@ export function checkpoint(name: string, seed: number): Game {
     tower: ({ town }) => town.places.some(p => p.kind === 'tower' && p.work > p.need.work * 0.5), late: ({ town }) => town.day === 6 && town.minute > 780, last: ({ town }) => town.bell === 2 && town.places.some(p => p.kind === 'tower' && p.work > p.need.work * 0.94), great: ({ town }) => town.bell === 3,
   };
   let game = newGame(seed);
-  for (let i = 0; there[name] && !there[name](game) && i < 4000; i++) {
+  for (let i = 0; there[name] && !there[name](game) && i < 8000; i++) {
+    if (game.queue.length) { game = work(game); continue; }
     for (const kind of [...game.town.offer]) { const lot = bestLot(game.town, kind); if (canBegin(game.town, kind, lot)) game = build(game, kind, lot); }
     const next = plays(game).length ? pick(game, 3, 90) : null;
     game = next ? play(game, next.column, next.seat) : draw(game);

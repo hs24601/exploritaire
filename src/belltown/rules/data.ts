@@ -2,13 +2,11 @@
 export type Tile = [x: number, z: number];
 
 /* ---------- The bell ---------- */
-/** One card is one ring of the bell. How far it carries depends on the streak, and on how tall the bell stands. */
+/** How many circles of the town there are. The bell is heard one further out each time it is raised. */
 export const CENTRE: Tile = [17, 6];
 export const RINGS = 3;
 /** How far from the bell each circle of the town lies, for drawing the sound. */
 export const RING_FAR = [0, 6.4, 10, 14] as const;
-/** How many things each person who hears it does: plain, silver, gold, prism. */
-export const DEEDS = [0, 1, 1, 2, 3] as const;
 /** How far a chime passes the ring on, and how close two places must be to help each other. */
 export const NEAR = 5.6;
 
@@ -38,7 +36,7 @@ export const PLANS: Record<Kind, Plan> = {
   yard: { name: 'Stone yard', wood: 14, stone: 0, work: 16, jobs: 2, makes: 'stone', tells: '2 cut stone' },
   kitchen: { name: 'Kitchen', wood: 16, stone: 14, work: 24, jobs: 0, tells: 'Gardens next door give double' },
   chime: { name: 'Chime', wood: 8, stone: 16, work: 18, jobs: 0, tells: 'Passes the bell on next door' },
-  lanterns: { name: 'Lanterns', wood: 14, stone: 10, work: 18, jobs: 0, tells: 'The day lasts an hour longer' },
+  lanterns: { name: 'Lanterns', wood: 14, stone: 10, work: 18, jobs: 0, tells: 'One more stock card in the evening' },
   smithy: { name: 'Smithy', wood: 14, stone: 18, work: 22, jobs: 0, tells: 'Better gear for travellers each dawn' },
   tower: { name: 'Bell tower', wood: 80, stone: 50, work: 150, jobs: 0, tells: 'The bell carries further' },
 };
@@ -54,12 +52,44 @@ export const TALLEST = 2;
 export const DEARER = 0.3;
 export const GROWN = 0.25;
 
+/* ---------- Shifts ---------- */
+/** What a card can be loaded with: something for the store, or a day's building. */
+export type Trade = Good | 'build';
+export const TRADES: Trade[] = ['food', 'wood', 'stone', 'build'];
+/** Shifts in a day, and the stock cards that go with each. */
+export const SHIFTS = 3;
+export const PULLS = 2;
+/** Tokens each villager in line adds to every card of their trade. */
+export const LOAD: Record<Trade, number> = { food: 0.35, wood: 0.4, stone: 0.4, build: 0.6 };
+/** Someone whose place is out of earshot, and someone who went to bed hungry, brings this share of it. */
+export const FAR = 0.5;
+export const HUNGRY = 0.5;
+/** A garden beside a kitchen gives this many times as much; a relic or a better tool adds a share. */
+export const KITCHEN = 2;
+export const BETTER = 0.25;
+/** A shift is worked off in this many steps, whatever was collected. */
+export const STEPS = 28;
+
+/* ---------- What a streak brings ---------- */
+export const STREAK_STEPS = [4, 9, 16] as const;
+/** 1 plain, 2 silver, 3 gold, 4 prism. */
+export const powerOf = (run: number) => 1 + STREAK_STEPS.filter(step => run >= step).length;
+/** Every token collected counts this many times. */
+export const TIMES = [0, 1, 2, 3, 4] as const;
+/** The card of a streak that turns up a wild card, and the one that finds something new. A streak that has used a wild card does not bring another, or they would feed themselves. */
+export const WILD_AT = 9;
+export const FIND_AT = 16;
+export const HAND = 3;
+export type Find = 'kitchen' | 'chime' | 'lanterns' | 'smithy' | 'hoes' | 'axes' | 'chisels' | 'pulleys' | 'rope';
+export const FINDS: Record<Find, { name: string; tells: string; /** A building it adds to the plans. */ plan?: Kind; /** Whose cards hold more. */ helps?: Trade }> = {
+  kitchen: { name: 'Kitchen', tells: 'Gardens next door give double', plan: 'kitchen' }, chime: { name: 'Chime', tells: 'Passes the bell on next door', plan: 'chime' },
+  hoes: { name: 'Sharper hoes', tells: 'Food cards hold more', helps: 'food' }, axes: { name: 'Sharper axes', tells: 'Wood cards hold more', helps: 'wood' }, pulleys: { name: 'Pulleys', tells: 'Building cards hold more', helps: 'build' }, chisels: { name: 'Sharper chisels', tells: 'Stone cards hold more', helps: 'stone' },
+  lanterns: { name: 'Lanterns', tells: 'One more stock card in the evening', plan: 'lanterns' }, rope: { name: 'A longer rope', tells: 'One more stock card every shift' }, smithy: { name: 'Smithy', tells: 'Better gear for travellers each dawn', plan: 'smithy' },
+};
+
 /* ---------- Work ---------- */
-/** Things done for one load, and how much is in it. */
-export const CYCLE: Record<Good, number> = { food: 4, wood: 3, stone: 3 };
-export const YIELD: Record<Good, number> = { food: 2, wood: 2, stone: 2 };
 /** The store holds this much of each, and as much again for every step the bell has risen. */
-export const STORE = 60;
+export const STORE = 80;
 /** What one person eats in the evening. */
 export const SUPPER = 3;
 /** What one builder carries at a time. */
@@ -69,14 +99,12 @@ export const FORAGE = 3;
 export const SITES = 3;
 /** Share of the town that builds while there is something to build. */
 export const CREW = 0.4;
-/** Cards the town waits for you to pick a plan before it starts one itself. */
+/** Steps the town waits for you to pick a plan before it starts one itself. */
 export const PATIENCE = 10;
 
 /* ---------- The day ---------- */
 export const DAWN = 6 * 60;
 export const DUSK = 20 * 60;
-export const CARD_TIME = 12;
-export const DRAW_TIME = 30;
 /** Newcomers at dawn, by how good the day's best streak was. */
 export const COMERS = [0, 2, 3, 4, 5] as const;
 /** As many as the valley has room for. */
@@ -84,8 +112,6 @@ export const FULL = 40;
 
 /* ---------- The table ---------- */
 export const GRAIN = 0.36;
-export const STREAK_STEPS = [4, 9, 16] as const;
-export const powerOf = (run: number) => 1 + STREAK_STEPS.filter(step => run >= step).length;
 
 /* ---------- People ---------- */
 export const NAMES = ['Hero', 'Banks', 'Fern', 'Tam', 'Juniper', 'Oslo', 'Wren', 'Biscuit', 'Moss', 'Pip', 'Clove', 'Rook', 'Tansy', 'Bram', 'Olive', 'Fig', 'Hazel', 'Dot', 'Sorrel', 'Finch', 'Maple', 'Otis', 'Ivy', 'Bean', 'Teasel', 'Clem', 'Nettle', 'Sage', 'Plum', 'Rye', 'Poppy', 'Ash'];

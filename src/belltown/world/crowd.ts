@@ -3,8 +3,8 @@ import * as THREE from 'three';
 import { ball, box, join, rod } from '../../furrow3d/engine/craft';
 import { TOOLS, cutout, facing, spot, type Tool } from '../../furrow3d/engine/kin';
 import { height } from '../../furrow3d/engine/land';
-import { CENTRE, GATE, type Good, type Kind, type Tile } from '../rules/data';
-import { BELL, placeAt, spotOf, type Act, type Person, type Town } from '../rules/town';
+import { CENTRE, GATE, type Good, type Kind, type Tile, type Trade } from '../rules/data';
+import { BELL, placeAt, spotOf, tradeOf, type Act, type Person, type Town } from '../rules/town';
 import { ROAD_IN } from './place';
 
 const MANY = 40, LOADS: Good[] = ['food', 'wood', 'stone'], KIT: Tool[] = ['hammer', 'axe', 'pickaxe', 'hoe'];
@@ -27,7 +27,7 @@ const STANDS: Partial<Record<Kind, [number, number][]>> = { garden: [[-0.62, 0.3
 
 class Someone {
   readonly at = new THREE.Vector3();
-  heading = 0; speed = 0; stride = 0; steps: Step[] = []; busy = 0; tool: Tool | null = null; load: Good | null = null; aura = 0; pop = 0; /** Seconds of work still in hand at their post, and how long they will dance. */ labour = 0; joy = 0; craft: { tool: Tool; hit: () => void } | null = null; rest = 2 + Math.random() * 4; readonly tempo = 1.25 + Math.random() * 0.35;
+  heading = 0; speed = 0; stride = 0; steps: Step[] = []; busy = 0; tool: Tool | null = null; load: Good | null = null; aura = 0; pop = 0; /** Seconds of work still in hand at their post, and how long they will dance. */ labour = 0; joy = 0; /** How ready they are, 0 to 1, and how long they are still in a rush to get there. */ set = 0; off = 0; craft: { tool: Tool; hit: () => void } | null = null; rest = 2 + Math.random() * 4; readonly tempo = 1.25 + Math.random() * 0.35;
   post: Tile = [0, 0]; face: Tile = [...CENTRE];
   constructor(readonly who: Person, readonly slot: number, readonly tall: number) {}
 }
@@ -48,9 +48,10 @@ export function createCrowd(pictures: { hero: THREE.Texture; banks: THREE.Textur
   const loads = Object.fromEntries(LOADS.map(good => [good, pool(LOAD[good](), material, true)])) as Record<Good, THREE.InstancedMesh>;
   const tools = Object.fromEntries(KIT.map(tool => [tool, pool(TOOLS[tool]().scale(1.15, 1.15, 1.15), material, true)])) as Record<string, THREE.InstancedMesh>;
 
-  let folk: Someone[] = [], town: Town | null = null, gathered = false;
+  let folk: Someone[] = [], town: Town | null = null, gathered = false, line: number[] = [], ready = 0, hurry = 1;
   const blocks: { x: number; z: number; r: number }[] = [];
   const waiting: { t: number; run: () => void }[] = [];
+  const toolOf = (one: Someone): Tool => { const place = one.who.at >= 0 ? placeAt(town!, one.who.at) : undefined; return one.who.builds || !place ? 'hammer' : WORKS_WITH[place.kind] ?? 'hoe'; };
   const store = (who: Someone) => HATCH[who.who.id % HATCH.length];
 
   /** Where each person belongs just now: at work, on the green, or round the fire at night. */
@@ -58,6 +59,9 @@ export function createCrowd(pictures: { hero: THREE.Texture; banks: THREE.Textur
     const taken = new Map<string, number>(), all = folk.length;
     folk.forEach((one, i) => {
       const { at, builds, id } = one.who;
+      const k0 = line.indexOf(id);
+      // The next shift waits three abreast down the south road, facing the bell.
+      if (k0 >= 0 && !gathered) { one.post = [CENTRE[0] + (k0 % 3 - 1) * 0.92 + (Math.floor(k0 / 3) % 2 ? 0.18 : -0.1), CENTRE[1] + 3.5 + Math.floor(k0 / 3) * 0.86]; one.face = [CENTRE[0] + (one.post[0] - CENTRE[0]) * 0.3, CENTRE[1]]; return; }
       if (gathered) { const inner = i % 2, a = (i / all) * Math.PI * 2 + 0.3, far = 2.5 + inner * 0.95; one.post = [CENTRE[0] + Math.sin(a) * far, CENTRE[1] + 0.35 + Math.cos(a) * far * 0.86]; one.face = [CENTRE[0], CENTRE[1] + 0.9]; return; }
       const place = at >= 0 ? placeAt(town!, at) : undefined;
       if (!place) { const a = id * 2.4 + 1.2, far = 3.15; one.post = [CENTRE[0] + Math.sin(a) * far, CENTRE[1] + Math.abs(Math.cos(a)) * far]; one.face = [...CENTRE]; return; }
@@ -100,7 +104,7 @@ export function createCrowd(pictures: { hero: THREE.Texture; banks: THREE.Textur
   function act({ who, deed, lot, good, n }: Act) {
     const one = folk[who], place = town && placeAt(town, lot);
     if (!one) return;
-    if (deed === 'dance') { one.joy = Math.min(4, one.joy + 1.6); return; }
+    if (deed === 'dance' || lot < 0) { one.joy = Math.min(4, one.joy + 1.6); return; }
     const { post: here, face: look } = one, [x, z] = spotOf(lot);
     const strike = (px: number, pz: number) => () => hit(deed, px, pz, good, n);
     if (deed === 'hammer' || deed === 'work') {
@@ -114,6 +118,20 @@ export function createCrowd(pictures: { hero: THREE.Texture; banks: THREE.Textur
     if (deed === 'haul') one.steps.push({ to: here }, { load: good }, { to: store(one) }, { load: null, look: STORE_AT, hit: strike(STORE_AT[0], STORE_AT[1]) }, { to: here });
     else if (deed === 'fetch') one.steps.push({ to: store(one) }, { load: good, look: STORE_AT }, { to: here }, { load: null, look, hit: strike(x, z + 0.8) });
     else { const a = who * 1.7 + (town?.minute ?? 0) * 0.05, out = 2.7, spot: Tile = [x + Math.sin(a) * 4, z + Math.cos(a) * 4]; one.steps.push({ to: [x + Math.sin(a) * out, z + Math.cos(a) * out] }, { load: n ? good : null, look: spot }, { to: here }, { load: null }); }
+  }
+
+  /** Who is next, and how far back the bell is drawn for them, 0 to 1. */
+  function lineUp(ids: number[], drawn: number) { const other = ids.join() !== line.join(); line = ids; ready = drawn; if (!other || !town) return; ids.forEach(id => { if (folk[id]) folk[id].labour = 0; }); post(); }
+  /** One of them in this trade gives a nod: a card has just brought them something to do. */
+  let turnTo = 0;
+  function nod(trade: Trade) {
+    const those = line.map(id => folk[id]).filter(one => one && tradeOf(town!, one.who) === trade), one = those[turnTo++ % Math.max(1, those.length)];
+    if (one) { one.pop = Math.max(one.pop, 0.8); one.aura = Math.max(one.aura, 0.5); }
+  }
+  /** The bell is let go: they are off as the sound reaches them, quicker for a stronger one. */
+  function rouse(ids: number[], voice: number, pace: number) {
+    hurry = pace;
+    for (const one of ids.map(id => folk[id])) if (one) waiting.push({ t: Math.hypot(one.at.x - CENTRE[0], one.at.z - CENTRE[1]) / voice, run: () => { one.pop = 1; one.aura = 1; one.rest = 1.5; one.off = 2.5; } });
   }
 
   const matrix = new THREE.Matrix4(), turn = new THREE.Quaternion(), tilt = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), side = new THREE.Vector3(1, 0, 0), size = new THREE.Vector3(1, 1, 1), at = new THREE.Vector3();
@@ -140,7 +158,7 @@ export function createCrowd(pictures: { hero: THREE.Texture; banks: THREE.Textur
       if (step?.to && one.busy < 0.45) {
         const dx = step.to[0] - one.at.x, dz = step.to[1] - one.at.z, d = Math.hypot(dx, dz);
         // A steady trot, a little brisker with a long way to go, eased in and out.
-        const want = step.easy ? 1.7 + (d > 4 ? 1.3 : 0) : 3.1 + Math.min(1.5, d * 0.16);
+        const want = step.easy && !one.off ? 1.7 + (d > 4 ? 1.3 : 0) : (3.1 + Math.min(1.5, d * 0.16)) * hurry;
         one.speed += (want - one.speed) * Math.min(1, dt * 5);
         const go = one.speed * dt;
         if (d <= go || d < 0.04) { one.at.x = step.to[0]; one.at.z = step.to[1]; one.steps.shift(); }
@@ -159,9 +177,12 @@ export function createCrowd(pictures: { hero: THREE.Texture; banks: THREE.Textur
           swing(one, Math.atan2(gx, gz), dt * 13);
         }
       } else if (!step && one.labour > 0 && one.craft && one.busy <= 0) { one.tool = one.craft.tool; one.busy = 1; waiting.push({ t: 0.27, run: one.craft.hit }); }
+      // In line, the further back the bell is drawn, the higher they hold their tools.
+      const set = !gathered && !step && one.busy <= 0 && home < 0.75 && line.includes(one.who.id);
+      one.set += ((set ? 0.35 + ready * 0.65 : 0) - one.set) * Math.min(1, dt * 5); one.off = Math.max(0, one.off - dt);
       if (!walking) { one.speed *= 0.8; const fx = one.face[0] - one.at.x, fz = one.face[1] - one.at.z; if (Math.hypot(fx, fz) > 0.12) swing(one, Math.atan2(fx, fz), dt * 9); }
       one.at.y += (height(one.at.x, one.at.z) - one.at.y) * Math.min(1, dt * 14);
-      one.busy = Math.max(0, one.busy - dt * one.tempo); one.joy = Math.max(0, one.joy - dt); one.pop = Math.max(0, one.pop - dt * 3.4); one.aura = Math.max(0, one.aura - dt * 1.25);
+      one.busy = Math.max(0, one.busy - dt * one.tempo * hurry); one.joy = Math.max(0, one.joy - dt); one.pop = Math.max(0, one.pop - dt * 3.4); one.aura = Math.max(0, one.aura - dt * 1.25);
       one.stride = walking ? one.stride + dt * (5 + one.speed * 1.3) : 0;
 
       /* And how it looks. */
@@ -169,7 +190,7 @@ export function createCrowd(pictures: { hero: THREE.Texture; banks: THREE.Textur
       let seen = one.heading - facing.value; seen = Math.atan2(Math.sin(seen), Math.cos(seen));
       const column = Math.min(4, Math.round(Math.abs(seen) / (Math.PI / 4))), west = seen < -0.2 && column > 0 && column < 4, w = 0.2, h = 1 / pack.rows, row = walking ? 1 + (Math.floor(one.stride) % 4) : 0;
       pack.frame.setXYZW(slot, west ? (column + 1) * w : column * w, 1 - (row + 1) * h, west ? -w : w, h);
-      const hop = walking ? Math.abs(Math.sin(one.stride * Math.PI / 2)) * 0.06 : Math.sin(one.pop * Math.PI) * 0.16 + (one.joy > 0 ? Math.abs(Math.sin(now * 5.2 + index)) * 0.13 * Math.min(1, one.joy) : 0), squash = Math.sin(one.pop * Math.PI) * 0.07, breath = walking ? 0 : Math.sin(now * 2.1 + index) * 0.008;
+      const hop = walking ? Math.abs(Math.sin(one.stride * Math.PI / 2)) * 0.06 : Math.sin(one.pop * Math.PI) * 0.16 + (one.joy > 0 ? Math.abs(Math.sin(now * 5.2 + index)) * 0.13 * Math.min(1, one.joy) : 0) + one.set * ready * Math.abs(Math.sin(now * 3.4 + index * 1.3)) * 0.05, squash = Math.sin(one.pop * Math.PI) * 0.07, breath = walking ? 0 : Math.sin(now * 2.1 + index) * 0.008;
       pack.body.setXYZ(slot, tall * (1 + squash), tall * (1 - squash + breath), one.aura * 0.75);
       pack.mesh.setMatrixAt(slot, matrix.makeTranslation(one.at.x, one.at.y - 0.035 * tall + hop, one.at.z));
       feet.setMatrixAt(index, matrix.makeTranslation(one.at.x, one.at.y + 0.035, one.at.z));
@@ -177,10 +198,11 @@ export function createCrowd(pictures: { hero: THREE.Texture; banks: THREE.Textur
       if (one.load) {
         const lift = one.who.cat ? 0.56 : 0.78;
         loads[one.load].setMatrixAt(loaded[one.load]++, matrix.compose(at.set(one.at.x, one.at.y + tall * lift + hop, one.at.z), turn, size));
-      } else if (one.tool && (one.busy > 0 || one.labour > 0) && !walking) {
-        const t = 1 - one.busy, bent = t < 0.16 ? -1.5 * (t / 0.16) : t < 0.3 ? -1.5 + 3 * ((t - 0.16) / 0.14) ** 2 : 1.5 - 1.2 * Math.min(1, (t - 0.3) / 0.6);
+      } else if ((one.set > 0.3 || one.tool && (one.busy > 0 || one.labour > 0)) && !walking) {
+        if (one.set > 0.3) one.tool = toolOf(one);
+        const t = 1 - one.busy, bent = one.set > 0.3 ? -1.2 * one.set + Math.sin(now * 3.4 + index) * 0.06 : t < 0.16 ? -1.5 * (t / 0.16) : t < 0.3 ? -1.5 + 3 * ((t - 0.16) / 0.14) ** 2 : 1.5 - 1.2 * Math.min(1, (t - 0.3) / 0.6);
         tilt.setFromAxisAngle(side, bent); at.set(0.18, tall * 0.36, 0.18).applyQuaternion(turn).add(one.at);
-        tools[one.tool]?.setMatrixAt(loaded[one.tool]++, matrix.compose(at, turn.multiply(tilt), size));
+        tools[one.tool!]?.setMatrixAt(loaded[one.tool!]++, matrix.compose(at, turn.multiply(tilt), size));
       }
     });
     for (const pack of packs) { pack.mesh.count = pack.n; pack.mesh.instanceMatrix.needsUpdate = pack.frame.needsUpdate = pack.body.needsUpdate = true; }
@@ -188,7 +210,7 @@ export function createCrowd(pictures: { hero: THREE.Texture; banks: THREE.Textur
     for (const [name, mesh] of [...Object.entries(loads), ...Object.entries(tools)]) { mesh.count = loaded[name]; mesh.visible = mesh.count > 0; if (mesh.count) mesh.instanceMatrix.needsUpdate = true; }
   }
   const swing = (one: Someone, to: number, k: number) => { const d = to - one.heading; one.heading += Math.atan2(Math.sin(d), Math.cos(d)) * Math.min(1, k); };
-  return { group, sync, act, update, cheer() { folk.forEach((one, i) => waiting.push({ t: i * 0.03, run: () => { one.pop = 1; one.aura = 1; } })); }, where: (id: number) => folk[id]?.at };
+  return { group, sync, act, lineUp, nod, rouse, update, cheer() { folk.forEach((one, i) => waiting.push({ t: i * 0.03, run: () => { one.pop = 1; one.aura = 1; } })); }, where: (id: number) => folk[id]?.at };
 }
 
 const LOAD: Record<Good, () => THREE.BufferGeometry> = {

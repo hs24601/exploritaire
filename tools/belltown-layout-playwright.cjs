@@ -8,7 +8,7 @@ const executablePath = process.env.PW_CHROMIUM || (fs.existsSync('/opt/pw-browse
 const ALL = [[1280, 720], [1912, 914], [412, 915], [412, 640], [884, 1000], [884, 797]], SIZES = process.env.SIZES === 'none' ? [] : process.env.SIZES ? process.env.SIZES.split(',').map(size => size.split('x').map(Number)) : ALL;
 const problems = [];
 const expect = (ok, what) => { if (!ok) problems.push(what); console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); };
-const PARTS = '.fw-day, .fw-purse, .fw-tool, .fw-slate, .fw-say, .fw-column, .fw-streak, .fw-now, .fw-stock, .fw-seat, .bt-plan, .bt-dream';
+const PARTS = '.fw-day, .fw-purse, .fw-tool, .fw-slate, .fw-say, .fw-column, .fw-streak, .fw-now, .fw-stock, .fw-seat, .bt-hand, .bt-plan, .bt-dream';
 
 (async () => {
   fs.mkdirSync(OUT, { recursive: true });
@@ -54,7 +54,7 @@ const PARTS = '.fw-day, .fw-purse, .fw-tool, .fw-slate, .fw-say, .fw-column, .fw
     await audit(night, `${tag}-night`);
     await audit(tower, `${tag}-tower`);
     // The widest numbers and longest words the head and the tray have to hold.
-    await patch(tower, "({ ...g, run: 128, town: { ...g.town, day: 28, minute: 1250, night: false, bell: 2, store: { food: 180, wood: 180, stone: 180 }, places: g.town.places.slice(0, 6), offer: ['tower', 'yard', 'lanterns'] } })");
+    await patch(tower, "({ ...g, run: 128, wilds: 3, shift: { ...g.shift, pulls: 0, got: { food: 888, wood: 888, stone: 888, build: 888 }, loads: ['food', 'wood', 'stone', 'build'].map(trade => ({ trade, share: .25, n: 24 })) }, town: { ...g.town, day: 28, minute: 1250, night: false, bell: 2, store: { food: 180, wood: 180, stone: 180 }, places: g.town.places.slice(0, 6), offer: ['tower', 'yard', 'lanterns'] } })");
     await audit(tower, `${tag}-widest`);
     await patch(tower, "({ ...g, town: { ...g.town, offer: ['yard'] } })");
     await audit(tower, `${tag}-goal`);
@@ -70,9 +70,9 @@ const PARTS = '.fw-day, .fw-purse, .fw-tool, .fw-slate, .fw-say, .fw-column, .fw
     const page = await open('seed=42', ALL[0]);
     let move = await next(page);
     await drag(page, card(page, move.column), await middle(page.locator('.fw-seat').nth(move.seat)));
-    expect((await state(page)).town.today.cards === 1, 'a card dragged onto the foundation rings the bell');
+    expect((await state(page)).run === 1 && Object.values((await state(page)).shift.got).some(n => n > 0), 'a card dragged onto the foundation is played, and its token collected');
     move = await next(page);
-    if (move) { const cards = (await state(page)).town.today.cards; await drag(page, card(page, move.column), [640, 300]); expect((await state(page)).town.today.cards === cards + 1, 'a card dropped on the town rings the bell'); }
+    if (move) { const { cards } = (await state(page)).shift; await drag(page, card(page, move.column), [640, 300]); expect((await state(page)).shift.cards === cards + 1, 'a card dropped on the town is played too'); }
     expect(await page.locator('.vg-ghost').count() === 0, 'nothing is left behind by the drag');
     // A plan goes where it is dropped, and nowhere when it is let go off the land.
     const plan = page.locator('.bt-plan').first();
@@ -87,32 +87,43 @@ const PARTS = '.fw-day, .fw-purse, .fw-tool, .fw-slate, .fw-say, .fw-column, .fw
     await page.locator('.bt-plan').first().click();
     expect((await sitesOf(page)).length === 3 && await page.locator('.bt-plan:disabled').count() > 0, 'a tap does too, and three sites are the most');
     await page.keyboard.press('Space');
-    const rested = await state(page);
-    expect(rested.run === 0 && rested.ring.kind === 'rest', 'Space turns up new foundation cards and the bell rests');
+    const turned0 = await state(page);
+    expect(turned0.run === 0 && turned0.shift.pulls === turned0.shift.whole - 1 && !turned0.struck, 'Space turns up a stock card of this shift');
+    for (let i = 0; i < turned0.shift.whole; i++) await page.keyboard.press('Space');
+    const rung = await state(page);
+    expect(rung.struck === 1 && rung.shift.no === 1 && rung.queue.some(r => r.no === 0), 'after the last one the bell rings, and the next shift lines up');
+    await page.waitForFunction(from => window.__belltown.live().steps > from + 1, rung.steps, { timeout: 9000 });
+    expect(true, 'the shift is worked off by itself');
+    await patch(page, "({ ...g, wilds: 2 })"); await page.waitForTimeout(60);
+    await drag(page, page.locator('.bt-wild').last(), await middle(page.locator('.fw-seat').nth(1)));
+    expect((await state(page)).seats[1] === 0 && (await state(page)).wilds === 1, 'a wild card dragged onto a foundation stays there');
+    await page.keyboard.press('r');
+    expect((await state(page)).seats[0] === 0 && (await state(page)).wilds === 0, 'R lays one where it helps');
+    await page.keyboard.press('Space');
     move = await next(page);
     await page.keyboard.press(String(move.column + 1));
     expect((await state(page)).run === 1, 'a number key plays that column');
     // A table with a long run in it, so Auto has something to play.
     await page.evaluate(async () => { const G = await import('/src/belltown/rules/game.ts'), { plan } = await import('/src/furrow/rules/solver.ts'); for (let seed = 1; seed < 400; seed++) { let g = G.newGame(seed), n = 0; for (let m; (m = plan(g)) && n < 6; n++) g = G.play(g, m.column, m.seat); if (n > 5) { window.__belltown.act(() => G.newGame(seed)); return; } } });
-    const { cards } = (await state(page)).town.total, minute = (await state(page)).turned;
+    const { cards } = (await state(page)).shift, minute = (await state(page)).turned;
     await page.keyboard.down('Control'); await page.waitForTimeout(2000); await page.keyboard.up('Control');
     const after = await state(page);
-    expect(after.town.total.cards > cards + 3 && after.turned === minute, `holding Ctrl plays on without drawing (${after.town.total.cards - cards} cards)`);
+    expect(after.shift.cards > cards + 3 && after.turned === minute, `holding Ctrl plays on without drawing (${after.shift.cards - cards} cards)`);
     const look = () => page.evaluate(() => { const V = window.__town; for (let i = 0; i < 6; i++) V.update(.02); return { turn: V.view.turn, far: V.view.camera.position.distanceTo(V.view.focus) }; });
     await page.evaluate(() => { for (let i = 0; i < 60; i++) window.__town.update(.05); });
-    const total = (await state(page)).town.total.cards, was = await look();
+    const total = (await state(page)).shift.cards, was = await look();
     await page.mouse.move(640, 250); await page.mouse.down(); await page.mouse.move(840, 260, { steps: 5 }); await page.mouse.up();
     const turned = await look();
     await page.mouse.wheel(0, -400); await page.mouse.wheel(0, -400);
     const near = await look();
-    expect(Math.abs(turned.turn - was.turn) > 0.4 && (await state(page)).town.total.cards === total, 'dragging the town looks around and plays nothing');
+    expect(Math.abs(turned.turn - was.turn) > 0.4 && (await state(page)).shift.cards === total, 'dragging the town looks around and plays nothing');
     expect(near.far < turned.far * 0.95, 'the wheel moves closer');
     await page.close();
 
-    const touch = await open('state=hamlet', ALL[2], true), before = (await state(touch)).town.total.cards;
+    const touch = await open('state=hamlet', ALL[2], true), before = (await state(touch)).shift.cards;
     move = await next(touch);
     await touch.touchscreen.tap(...await middle(card(touch, move.column))); await touch.waitForTimeout(80);
-    expect((await state(touch)).town.total.cards === before + 1, 'a tap plays a card on touch');
+    expect((await state(touch)).shift.cards === before + 1, 'a tap plays a card on touch');
     // Real fingers: one drags a plan onto the land, two pinch closer.
     const fingers = await touch.context().newCDPSession(touch), press = (type, ...points) => fingers.send('Input.dispatchTouchEvent', { type, touchPoints: points.map(([x, y], id) => ({ x, y, id })) });
     await patch(touch, "({ ...g, town: { ...g.town, places: g.town.places.filter(p => p.done), offer: ['cottage', 'garden', 'woodlot'] } })"); await touch.waitForTimeout(80);

@@ -1,9 +1,10 @@
 // A trip out of town: three villagers, a row of rooms, and the same cards. Pure: no React, no drawing.
 import { noise } from '../../hollow/rules/table';
-import { DEEDS, FULL, GOODS, type Good } from './data';
+import { FULL, GOODS, type Good } from './data';
 import type { Person, Town } from './town';
 import { ARMS, CHARMS, DRAW_BEATS, FILLS, FOES, FOE_HP, FOE_HURT, FOE_XP, GETS_UP, HEART_FILL, KEPT, LEARNS, LEG, METALS, PER_ARM, PER_COAT, PER_LEVEL, REELING, REEL_BEATS, ROLES, SPRING, STAR_LEVELS, STROLL, TASK, WILDS, xpFor, type Art, type Charm, type FoeKind, type Move, type PlaceId, type RoomKind } from './wilds';
 
+const DEEDS = [0, 1, 1, 2, 3] as const;
 export interface Gear { arm: number; coat: number; charm: Charm | '' }
 export interface Fighter { id: number; hp: number; max: number; guard: number; /** Receipts toward the art. */ filled: number; down: boolean }
 export interface Foe { kind: FoeKind; hp: number; max: number; footing: number; whole: number; beat: number; wait: number; /** Beats until it is up again. */ reeling: number }

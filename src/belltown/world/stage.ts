@@ -13,7 +13,7 @@ import { createFlame, createSparks } from '../../furrow3d/engine/sparks';
 import { createTrees } from '../../furrow3d/engine/trees';
 import { createWater } from '../../furrow3d/engine/water';
 import { CENTRE, LOTS, NEIGHBOURS, RING_FAR, type Good, type Kind, type Tile } from '../rules/data';
-import { BELL, holds, lotsFor, loudness, placeAt, spotOf, standing, type Place, type Ring, type Town } from '../rules/town';
+import { BELL, hears, holds, lotsFor, placeAt, spotOf, standing, type Place, type Ring, type Town } from '../rules/town';
 import { STORE_AT, createCrowd, turnOf } from './crowd';
 import { TOWN, WOODS, createBoulders, createPaths } from './place';
 import { BELLS, VARIETY, bellShape, greenShape, raisedShape, shapeOf, storeShapes, type Shape } from './shapes';
@@ -32,11 +32,12 @@ export async function loadPictures(base: string): Promise<Pictures> {
   return { hero, banks, mochi, meadow, dirt, stone: stoneTile };
 }
 
+const reachOf = (town: Town) => town.bell + +town.relics.includes('root');
 /** How far spring has come. Every roof brings some of it. */
 export const springOf = (town: Town) => clamp(0.36 + (town.places.filter(p => p.done).length - 2) * 0.026 + (town.bell - 1) * 0.1);
 const TONES = ['#ffe9c4', '#ffe9c4', '#d4e6ff', '#ffc24a', '#ff9ad8'], RAINBOW = ['#ff7eb8', '#ffb35c', '#ffe66b', '#8df09a', '#7fc8ff', '#c79bff'];
 /** How fast the bell's voice crosses the grass, in tiles a second, and how long one swing there and back takes. */
-const VOICE = 7.5, SWING = 1.9;
+const VOICE = 9, SWING = 1.7;
 const LUMP: Record<Good, string[]> = { food: ['#e58a2e', '#d23b55', '#7fa03c', '#ffd35a'], wood: ['#e0b678', '#c9955a', '#8a5f38'], stone: ['#c9c2b2', '#9aa3b0', '#77808f'] };
 const v = new THREE.Vector3();
 export interface Pin { el: HTMLElement; at: [x: number, z: number]; up: number }
@@ -66,7 +67,7 @@ export function createStage(canvas: HTMLCanvasElement, pictures: Pictures, level
   const piles = Object.fromEntries((['food', 'wood', 'stone'] as Good[]).map(good => [good, stock[good].map(shape => { const mesh = solid(shape); mesh.visible = false; store.add(mesh); return { mesh, shown: 0 }; })])) as Record<Good, { mesh: THREE.Mesh; shown: number }[]>;
   const mochi = cutout(pictures.mochi, [1.75, 1.2], 'mochi'); mochi.mesh.position.set(CENTRE[0] + 1.75, height(CENTRE[0] + 1.75, CENTRE[1] + 0.75), CENTRE[1] + 0.75);
   scene.add(paving, heart, hearth, store, mochi.mesh);
-  let frame3d: THREE.Mesh | null = null, tower = 0, phase = 0, sway = 0, force = 0, bellLights: Shape['lights'] = [];
+  let frame3d: THREE.Mesh | null = null, tower = 0, bellLights: Shape['lights'] = [];
   function hang(level3: number) {
     if (tower === level3) return;
     tower = level3;
@@ -156,7 +157,7 @@ export function createStage(canvas: HTMLCanvasElement, pictures: Pictures, level
     if (!kind || !town) return;
     const free = lotsFor(town, kind), m = new THREE.Matrix4(), hue = new THREE.Color();
     free.forEach((n, i) => {
-      const [x, z] = spotOf(n), needs = n === BELL ? 1 : clamp(LOTS[n].ring - town!.bell + 1, 1, 3), near = lot >= 0 && lot !== BELL && kind === 'chime' && NEIGHBOURS[lot].includes(n), scale = n === BELL ? 1.5 : placeAt(town!, n) ? 1.32 : 1;
+      const [x, z] = spotOf(n), needs = hears(town!, n) ? 1 : 2, near = lot >= 0 && lot !== BELL && kind === 'chime' && NEIGHBOURS[lot].includes(n), scale = n === BELL ? 1.5 : placeAt(town!, n) ? 1.32 : 1;
       hue.set(LOTHUE[needs]); marks.setMatrixAt(i, m.makeScale(scale, 1, scale).setPosition(x, height(x, z) + 0.14, z)); markHue.setXYZW(i, hue.r, hue.g, hue.b, n === lot ? 1 : near ? 0.5 : 0);
     });
     marks.count = free.length; marks.instanceMatrix.needsUpdate = markHue.needsUpdate = true;
@@ -182,7 +183,7 @@ export function createStage(canvas: HTMLCanvasElement, pictures: Pictures, level
   });
   scene.add(crowd.group);
 
-  let town: Town | null = null, clock = 0, power = 1, glow = 0, reach = 1, last = 0, frame = 0, alive = true, wide = 2, tall = 2, hidden = 0, puff = 0, dream = 0, party = 0, opened = 0, strung = false, drawn = 0, held = false, size = 6;
+  let town: Town | null = null, clock = 0, power = 1, glow = 0, reach = 1, last = 0, frame = 0, alive = true, wide = 2, tall = 2, hidden = 0, puff = 0, dream = 0, party = 0, opened = 0, drawn = 0, held = false, size = 6;
   const wave = { on: false, to: 0.3 }, waiting: { t: number; run: () => void }[] = [], later = (t: number, run: () => void) => { waiting.push({ t, run }); };
   const minuteOf = (t: Town) => t.day * 1440 + (t.night ? 22.4 * 60 : t.minute);
   /** The store's piles follow what is in it. */
@@ -198,18 +199,35 @@ export function createStage(canvas: HTMLCanvasElement, pictures: Pictures, level
   }
   let voice = 0;
   const limits = [0, 0, 0], from = [1, 1, 1];
-  /** One stroke of the bell: a soft wave over the grass as far as it is heard. The strokes keep their own time, whatever the cards do. */
+  /** How far back a streak has drawn the bell. Let go, it swings from there: goal is how wide, sway catches up with it, and it dies away. tone and crew: how strong the best streak was, and who it is for. */
+  const pull = { cards: 0, held: 0 }, toll = { sway: 0, goal: 0, phase: 0, strokes: 0, tone: 1, crew: [] as number[] };
+  /** One stroke of the bell: a wave over the grass as far as it is heard. The first is the one that sets everyone going. */
   function stroke() {
-    const i = voice++ % 3;
-    from[i] = clamp(sway / 0.5) * (0.34 + power * 0.1); limits[i] = RING_FAR[Math.min(3, reach) as 1];
-    U.uPulse.value[i].set(CENTRE[0], CENTRE[1], 0.6, from[i]); U.uPulseColour.value[i].set(TONES[power]);
+    const i = voice++ % 3, first = !toll.strokes++;
+    from[i] = first ? 0.75 + toll.tone * 0.12 : clamp(toll.sway / 0.6) * 0.5; limits[i] = RING_FAR[Math.min(3, reach) as 1];
+    U.uPulse.value[i].set(CENTRE[0], CENTRE[1], 0.6, from[i]); U.uPulseColour.value[i].set(TONES[toll.tone]);
+    if (first) {
+      const { tone } = toll, y = base + BELLS[tower - 1].at;
+      crowd.rouse(toll.crew, VOICE, 1 + (tone - 1) * 0.12); view.nudge();
+      sparks.burst('spark', CENTRE[0], y, CENTRE[1], { n: 12 + tone * 14, colours: tone > 3 ? RAINBOW : [TONES[tone], '#ffffff'], size: [0.18, 0.42], speed: 2.8, up: 2.2, spread: 0.3, fall: 2.2, life: [0.7, 1.4] });
+      if (tone > 2) for (let k = 0; k < tone * 2; k++) { const a = Math.random() * 6.28, far = 3 + Math.random() * 9; flowers.plant(CENTRE[0] + Math.sin(a) * far, CENTRE[1] + Math.cos(a) * far, tone > 3 ? 6 : 3, 1.3, U.uTime.value + far / VOICE); }
+    }
     for (const { place } of built.values()) if (place.kind === 'chime' && place.done) {
       const [x, z] = spotOf(place.lot), d = Math.hypot(x - CENTRE[0], z - CENTRE[1]);
       if (d < limits[i] + 1) later(d / VOICE, () => sparks.burst('spark', x, height(x, z) + 1.7, z, { n: 4, colours: ['#ffe08a', '#fff6d8'], size: [0.1, 0.2], speed: 0.6, up: 0.7, spread: 0.5, fall: 0.5, life: [0.6, 1.1] }));
     }
   }
 
-  /** Bring the picture in line with the town. Without a ring it is simply set out as it stands; quiet means the town changed and the bell did not ring. */
+  /** Each card of a shift draws the bell back a little further, and the line gets ready. now: how strong the streak is. */
+  function wind(line: number[], cards: number, now: number) { pull.cards = cards; power = now; crowd.lineUp(line, drawn01(cards)); }
+  const drawn01 = (cards: number) => (cards ? 1 - Math.exp(-cards / 14) : 0);
+  /** The shift is over: let go. */
+  function strike(now: number, crew: number[]) {
+    if (!town) return;
+    const from = pull.held + toll.sway * Math.cos(toll.phase);
+    Object.assign(toll, { sway: from, goal: Math.max(0.3, pull.held) + now * 0.1, phase: 0, strokes: 0, tone: now, crew }); pull.held = pull.cards = 0;
+  }
+  /** Bring the picture in line with the town. Without a ring it is simply set out as it stands; quiet means the town changed and nobody has done anything. */
   function sync(next: Town, ring: Ring | 'quiet' | null) {
     const before = town, fresh = !!ring && !!before && next.seed === before.seed && Math.abs(minuteOf(next) - minuteOf(before)) < 1500;
     town = next;
@@ -231,20 +249,14 @@ export function createStage(canvas: HTMLCanvasElement, pictures: Pictures, level
     crowd.sync(next, fresh); fill(next, fresh); setLights();
     if (!fresh) {
       clock = minuteOf(next); U.uSpring.value = U.uNext.value = wave.to = springOf(next); wave.on = false; U.uWave.value.z = -10; U.uWaveGlow.value = 0;
-      waiting.length = 0; power = 1; reach = loudness(next, 1); view.cut();
+      waiting.length = 0; reach = reachOf(next); toll.sway = toll.goal = 0; view.cut();
       return;
     }
-    if (ring === 'quiet') reach = loudness(next, power);
-    else if (ring.kind === 'rest' || (ring.kind === 'dusk' && !ring.acts.length)) { power = 1; strung = false; reach = loudness(next, 1); }
-    else {
-      const stepUp = ring.power > power;
-      power = ring.power; reach = ring.reach; strung = true;
-      // A card feeds the bell and gives people more to do; neither starts or stops on it.
-      force = 1;
-      ring.acts.forEach(act => crowd.act(act));
-      for (const act of ring.acts) if (act.deed === 'haul' && act.good === 'food') { const stood = built.get(act.lot); if (stood) stood.grown = Math.min(stood.grown, 0.7); }
-      if (stepUp) { sparks.burst('spark', CENTRE[0], base + BELLS[tower - 1].at, CENTRE[1], { n: 16 + power * 10, colours: power > 3 ? RAINBOW : [TONES[power], '#ffffff'], size: [0.18, 0.42], speed: 2.8, up: 2.4, spread: 0.3, fall: 2.2, life: [0.7, 1.4] }); view.nudge(); }
-      if (power > 2) { const a = Math.random() * 6.28, far = 3 + Math.random() * 9; flowers.plant(CENTRE[0] + Math.sin(a) * far, CENTRE[1] + Math.cos(a) * far, power > 3 ? 6 : 3, 1.3, U.uTime.value + 0.4); }
+    reach = reachOf(next);
+    // A step of the shift gives people more to do; what they are at already goes on.
+    if (ring !== 'quiet') for (const act of ring.acts) {
+      crowd.act(act);
+      if (act.deed === 'haul' && act.good === 'food') { const stood = built.get(act.lot); if (stood) stood.grown = Math.min(stood.grown, 0.7); }
     }
     const opening = next.places.filter(p => p.done && before!.places.some(o => o.lot === p.lot && !o.done));
     for (const { lot } of opening) {
@@ -255,7 +267,7 @@ export function createStage(canvas: HTMLCanvasElement, pictures: Pictures, level
       if (!taller && !view.busy) view.show({ x: CENTRE[0] + (x - CENTRE[0]) * 0.55, z: CENTRE[1] + (z - CENTRE[1]) * 0.55 + 0.6, turn: clamp((CENTRE[0] - x) * 0.03, -0.25, 0.25), tilt: 0.42, far: 15.5, lift: 1 }, 2.2, 0.05);
     }
     if (taller) {
-      swell(CENTRE, 6); force = 1.6; crowd.cheer(); fireworks(next.bell === 3 ? 18 : 6); party = next.bell === 3 ? 7 : 2.5;
+      swell(CENTRE, 6); Object.assign(toll, { goal: 0.7, strokes: Math.max(1, toll.strokes), tone: 4 }); crowd.cheer(); fireworks(next.bell === 3 ? 18 : 6); party = next.bell === 3 ? 7 : 2.5;
       sparks.burst('spark', CENTRE[0], base + BELLS[next.bell - 1].at, CENTRE[1], { n: 120, colours: RAINBOW, size: [0.22, 0.5], speed: 5, up: 3, spread: 1, fall: 3, life: [1, 2] });
       sparks.burst('dust', CENTRE[0], base + 0.1, CENTRE[1], { n: 50, colours: ['#e0cfa8', '#cdb58a'], size: [0.5, 1.2], speed: 3.4, up: 0.8, spread: 1.4, fall: 0.3, life: [0.9, 1.6] });
       view.show({ x: CENTRE[0], z: CENTRE[1], turn: -0.5, tilt: next.bell === 3 ? 0.1 : 0.17, far: next.bell === 3 ? 21 : 15, lift: next.bell === 3 ? 4.6 : 3 }, next.bell === 3 ? 7 : 3.6, 0.14);
@@ -278,18 +290,19 @@ export function createStage(canvas: HTMLCanvasElement, pictures: Pictures, level
     U.uWind.value = 0.8 + glow * 0.5 + Math.sin(time * 0.21) * 0.18;
     if (wave.on) { const w = U.uWave.value; w.z += dt * (4.5 + w.z * 0.55); U.uWaveGlow.value = clamp(1.4 - w.z / 30); if (w.z > 62) { wave.on = false; U.uSpring.value = U.uNext.value = wave.to; w.z = -10; U.uWaveGlow.value = 0; } }
     U.uPulse.value.forEach((p, i) => { if (p.w > 0) { p.z += dt * VOICE; p.w = p.z > limits[i] + 1 ? 0 : from[i] * clamp((limits[i] + 1 - p.z) / 3.2); } });
-    // A faint ring on the grass shows how far the next bell will carry.
+    // A faint ring on the grass shows how far the bell carries.
     const line = U.uLine.value, far = RING_FAR[Math.min(3, reach) as 1]; line.x = CENTRE[0]; line.y = CENTRE[1]; line.z += (far - line.z) * ease(3.2); line.w += ((town.night ? 0 : 0.2 + glow * 0.22) - line.w) * ease(2);
     U.uHero.value.set(CENTRE[0], base, CENTRE[1]);
 
     /* The bell swings on its beam. */
-    // While a streak lives the bell keeps swinging: harder for a better streak, easing off when the cards do.
-    force = Math.max(power > 1 ? 0.45 : 0.2, force - dt * 0.16);
-    sway += ((town.night || !strung ? 0 : (0.2 + (power - 1) * 0.11) * force) - sway) * ease(1.4);
-    const before = Math.sin(phase); phase += dt * 6.283 / SWING; const now = Math.sin(phase);
-    bell.rotation.z = now * sway;
-    if (sway > 0.03 && Math.sign(now) !== Math.sign(before)) stroke();
-    const heave = (0.5 + 0.5 * now) * Math.min(1, sway * 3) * 0.07, breath = Math.sin(time * 1.6) * 0.012;
+    // A streak draws it back while the last ring dies away; let go, it swings through and is heard at the bottom of each swing.
+    toll.goal *= Math.exp(-dt / 2.1); if (toll.goal < 0.025) toll.goal = 0;
+    toll.sway += (toll.goal - toll.sway) * ease(9);
+    pull.held += ((pull.cards ? 0.1 + 0.52 * drawn01(pull.cards) : 0) * clamp(1 - toll.sway * 4) - pull.held) * ease(4);
+    const before = Math.cos(toll.phase); toll.phase += dt * 6.283 / SWING; const now = Math.cos(toll.phase);
+    bell.rotation.z = pull.held * (1 + Math.sin(time * 23) * 0.012) + now * toll.sway;
+    if (toll.sway > 0.05 && Math.sign(now) !== Math.sign(before)) stroke();
+    const heave = Math.min(1, pull.held * 1.7) * 0.13 + (0.5 + 0.5 * now) * Math.min(1, toll.sway * 3) * 0.07, breath = Math.sin(time * 1.6) * 0.012;
     mochi.uniforms.uSize.value.set(1.75 * (1 + heave * 0.6 + breath * 0.4), 1.2 * (1 - heave + breath)); mochi.uniforms.uAura.value = 0;
 
     view.update(dt, time, size, !!planning, town.night);
@@ -373,7 +386,7 @@ export function createStage(canvas: HTMLCanvasElement, pictures: Pictures, level
     step(Math.min(0.05, dt));
   }
   return {
-    sync, resize, step, update, view, scene, plan, lotAt, plain: spec.direct,
+    sync, wind, strike, nod: crowd.nod, resize, step, update, view, scene, plan, lotAt, plain: spec.direct,
     start() { frame = requestAnimationFrame(tick); },
     hold(still: boolean) { held = still; },
     pin(p: Pin) { pins.add(p); pinAll(); return () => { pins.delete(p); }; },

@@ -120,5 +120,5 @@ FOLK_IDS.forEach(id => block(Math.round(FOLK[id].spot[0]), Math.round(FOLK[id].s
 [...TREES, ...ROCKS].forEach(([x, y]) => block(x, y));
 export const isBlocked = (x: number, y: number) => x < 0 || y < 0 || x >= WIDE || y >= TALL || blockedTiles[y * WIDE + x] === 1;
 
-const RANKS = ['', 'A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'];
+const RANKS = ['★', 'A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'];
 export const rankLabel = (rank: Rank) => RANKS[rank];

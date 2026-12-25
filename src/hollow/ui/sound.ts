@@ -37,5 +37,12 @@ export const sound = {
   draw() { if (ready()) { note(196, audio!.currentTime, 0.16, 0.05, 'sine'); note(147, audio!.currentTime + 0.05, 0.2, 0.05, 'sine'); } },
   hurt() { if (ready()) { note(82, audio!.currentTime, 0.3, 0.16, 'sawtooth'); note(61, audio!.currentTime + 0.04, 0.35, 0.14, 'square'); } },
   build() { if (ready()) [0, 2, 4].forEach((step, i) => note(pitch(step), audio!.currentTime + i * 0.07, 0.3, 0.08)); },
+  /** One great stroke of a bell, a moment after it is let go. A better streak rings deeper and longer. */
+  toll(power: number, wait = 0) {
+    if (!ready()) return;
+    const at = audio!.currentTime + wait, low = [220, 196, 165, 147][power - 1];
+    [[0.5, 1.3], [1, 1], [1.19, 0.6], [1.5, 0.4], [2, 0.5], [2.66, 0.25], [4, 0.12]].forEach(([part, much]) => note(low * part, at, (2.2 + power * 0.7) / Math.sqrt(part), 0.085 * much, 'sine'));
+    note(low * 5.4, at, 0.12, 0.04);
+  },
   glad() { if (ready()) [4, 5, 7, 9].forEach((step, i) => note(pitch(step), audio!.currentTime + i * 0.09, 0.5, 0.07)); },
 };
