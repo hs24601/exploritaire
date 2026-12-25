@@ -1,5 +1,5 @@
-// Layout and input check for furrow.html and furrow3d.html: every screen at two desktop sizes, then real mouse, touch and keys.
-//   node tools/furrow-layout-playwright.cjs [furrow3d]   (dev server on :5178; BASE, PW_CHROMIUM and OUT override)
+// Layout and input check for furrow.html and furrow3d.html: every screen at two desktop sizes and on a Fold 7 closed, open and turned, then real mouse, touch and keys.
+//   node tools/furrow-layout-playwright.cjs [furrow3d]   (dev server on :5178; BASE, PW_CHROMIUM, OUT and SIZES=412x915,... override; SIZES=none runs only the input checks)
 const fs = require('fs');
 const { chromium } = require('playwright');
 const { findLayoutDefects } = require('./lib/layout-check.cjs');
@@ -7,7 +7,7 @@ const BASE = process.env.BASE || 'http://localhost:5178';
 const PAGE = process.argv[2] || 'furrow', SOLID = PAGE === 'furrow3d';
 const OUT = process.env.OUT || `artifacts/${PAGE}`;
 const executablePath = process.env.PW_CHROMIUM || (fs.existsSync('/opt/pw-browsers/chromium') ? '/opt/pw-browsers/chromium' : undefined);
-const SIZES = [[1280, 720], [1912, 914]];
+const ALL = [[1280, 720], [1912, 914], [412, 915], [412, 640], [884, 1000], [884, 797]], SIZES = process.env.SIZES === 'none' ? [] : process.env.SIZES ? process.env.SIZES.split(',').map(size => size.split('x').map(Number)) : ALL;
 const problems = [];
 const expect = (ok, what) => { if (!ok) problems.push(what); console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); };
 const PARTS = '.fw-day, .fw-purse, .fw-tool, .fw-slate, .fw-column, .fw-streak, .fw-now, .fw-stock, .fw-seat, .fw-agenda li, .fw-project';
@@ -41,7 +41,7 @@ const PARTS = '.fw-day, .fw-purse, .fw-tool, .fw-slate, .fw-column, .fw-streak, 
   const patch = (page, code) => page.evaluate(code => window.__furrow.act(g => new Function('g', `return ${code}`)(g)), code);
 
   await Promise.all(SIZES.map(async size => {
-    const tag = `${size[0]}`;
+    const tag = size[0] > 1000 ? `${size[0]}` : size.join('x');
     const [first, night, late, fair] = await Promise.all(['seed=42', 'state=night', 'state=late', 'state=fair'].map(query => open(query, size)));
     await audit(first, `${tag}-morning`, '.fw-app', PARTS);
     await audit(night, `${tag}-night`, '.fw-app', PARTS);
@@ -58,7 +58,7 @@ const PARTS = '.fw-day, .fw-purse, .fw-tool, .fw-slate, .fw-column, .fw-streak, 
     await Promise.all([first, night, late, fair].map(page => page.close()));
   }));
 
-  const page = await open('seed=42', SIZES[0]);
+  const page = await open('seed=42', ALL[0]);
   let move = await next(page);
   await drag(page, card(page, move.column), await middle(page.locator('.fw-seat').first()));
   expect((await state(page)).farm.today.cards === 1, 'a card dragged onto the foundation is played');
@@ -89,12 +89,25 @@ const PARTS = '.fw-day, .fw-purse, .fw-tool, .fw-slate, .fw-column, .fw-streak, 
   }
   await page.close();
 
-  const touch = await open('state=duo', SIZES[0], true);
+  const touch = await open('state=duo', ALL[2], true);
   const before = (await state(touch)).farm.total.cards;
   move = await next(touch);
   await touch.touchscreen.tap(...await middle(card(touch, move.column)));
   await touch.waitForTimeout(80);
   expect((await state(touch)).farm.total.cards === before + 1, 'a tap plays a card on touch');
+  // Real fingers: one drags a card to a foundation, two pinch the valley closer.
+  const fingers = await touch.context().newCDPSession(touch), press = (type, ...points) => fingers.send('Input.dispatchTouchEvent', { type, touchPoints: points.map(([x, y], id) => ({ x, y, id })) });
+  move = await next(touch);
+  if (move) {
+    const from = await middle(card(touch, move.column)), to = await middle(touch.locator('.fw-seat').nth(move.seat));
+    await press('touchStart', from); for (let i = 1; i < 6; i++) await press('touchMove', [from[0] + (to[0] - from[0]) * i / 5, from[1] + (to[1] - from[1]) * i / 5]); await touch.waitForTimeout(40); await press('touchEnd'); await touch.waitForTimeout(80);
+    expect((await state(touch)).farm.total.cards === before + 2, 'a finger drags a card onto a foundation');
+  }
+  if (SOLID) {
+    const far = () => touch.evaluate(() => { const V = window.__valley; for (let i = 0; i < 4; i++) V.update(.02); return V.view.camera.position.distanceTo(V.view.focus); }), was = await far();
+    await press('touchStart', [150, 300], [250, 300]); for (let i = 1; i < 6; i++) await press('touchMove', [150 - i * 16, 300], [250 + i * 16, 300]); await press('touchEnd');
+    expect(await far() < was * 0.8, 'two fingers pinch the valley closer');
+  }
   await browser.close();
   console.log(problems.length ? `\n${problems.length} problem(s):\n${problems.join('\n')}` : '\nAll clear');
   process.exit(problems.length ? 1 : 0);

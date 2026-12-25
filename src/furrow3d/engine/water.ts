@@ -4,23 +4,24 @@ import { Reflector } from 'three/addons/objects/Reflector.js';
 import { POND } from '../../furrow/rules/data';
 import { BROOK, WATER, height } from './land';
 import { smooth } from './noise';
-import { COMMON, U } from './shared';
+import { COMMON, SHOWN, U } from './shared';
 
 const RINGS = 10;
-const SURFACE = /* glsl */`
+/** The light build carries fewer rings and takes rain's from the picture of noise alone, as this runs three times for every dot of water. */
+const surface = (plain: boolean) => /* glsl */`
   ${COMMON}
-  uniform vec3 uRings[${RINGS}];
+  uniform vec3 uRings[${plain ? 4 : RINGS}];
   uniform sampler2D tDiffuse; uniform float uMirror; uniform vec3 color;
   varying vec3 vWorld; varying float vDeep; varying vec4 vUv; varying float vRun;
   float hash(vec2 p) { return fract(sin(dot(p, vec2(41.7, 289.3))) * 43758.5); }
   float swell(vec2 p) {
     float t = uTime * .02;
     float h = texture2D(uPaint, p * .09 + vec2(t, t * .6)).g * .6 + texture2D(uPaint, p * .21 - vec2(t * 1.3, -t)).g * .4;
-    for (int i = 0; i < ${RINGS}; i++) {
+    for (int i = 0; i < ${plain ? 4 : RINGS}; i++) {
       float age = uTime - uRings[i].z, d = distance(p, uRings[i].xy);
       if (age < 3.) h += sin((d - age * .95) * 17.) * exp(-abs(d - age * .95) * 6.) * exp(-age * 1.5) * .22;
     }
-    if (uWet > .02) for (int k = 0; k < 2; k++) {
+    if (uWet > .02) for (int k = 0; k < ${plain ? 1 : 2}; k++) {
       vec2 q = p * (2.6 + float(k)) + float(k) * 7.; vec2 id = floor(q); float r = hash(id + float(k)), age = fract(uTime * .9 + r);
       float d = length(fract(q) - .5 - (vec2(hash(id + 4.), hash(id + 8.)) - .5) * .5);
       h += uWet * sin((d - age * .42) * 46.) * smoothstep(.1, 0., abs(d - age * .42)) * (1. - age) * .11;
@@ -28,8 +29,8 @@ const SURFACE = /* glsl */`
     return h;
   }`;
 
-export function createWater(mirror: boolean) {
-  const group = new THREE.Group(), rings = Array.from({ length: RINGS }, () => new THREE.Vector3(0, 0, -99));
+export function createWater(mirror: boolean, plain: boolean) {
+  const RING = plain ? 4 : RINGS, group = new THREE.Group(), rings = Array.from({ length: RING }, () => new THREE.Vector3(0, 0, -99));
   const position: number[] = [], deep: number[] = [], run: number[] = [], index: number[] = [];
   const cols = 72, rows = 44, x0 = POND.x - 6.4, z0 = POND.y - 4, w = 12.8, d = 8;
   for (let j = 0; j <= rows; j++) for (let i = 0; i <= cols; i++) {
@@ -67,7 +68,7 @@ export function createWater(mirror: boolean) {
     vertexShader: `attribute float aDeep; attribute float aRun; uniform mat4 textureMatrix; varying vec3 vWorld; varying float vDeep; varying vec4 vUv; varying float vRun;
       void main() { vWorld = position; vDeep = aDeep; vRun = aRun; vUv = textureMatrix * vec4(position.x, ${WATER.toFixed(2)}, position.z, 1.); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }`,
     fragmentShader: /* glsl */`
-      ${SURFACE}
+      ${surface(plain)}
       void main() {
         vec2 p = vWorld.xz + vec2(uTime * .55, -uTime * .3) * vRun; float e = .07;
         float h = swell(p); vec3 n = normalize(vec3(h - swell(p + vec2(e, 0.)), e * (2.4 - vRun), h - swell(p + vec2(0., e))));
@@ -93,6 +94,7 @@ export function createWater(mirror: boolean) {
         c = mix(c, vec3(.92, .97, 1.) * (light * 1.15 + .08), foam);
         float alpha = clamp(max(max(smoothstep(-.02, .16, vDeep) * mix(.5, .985, 1. - clear), fresnel), foam), 0., 1.) * smoothstep(-.035, .015, vDeep + .02);
         gl_FragColor = vec4(haze(c, vWorld, cameraPosition), alpha);
+        ${SHOWN}
       }`,
   };
   // The mirror renders the valley again, small and upside down; without it the pond shows only sky.
@@ -117,7 +119,7 @@ export function createWater(mirror: boolean) {
   mesh.layers.set(2);
   group.add(mesh);
   let next = 0;
-  const ripple = (x: number, z: number) => rings[next++ % RINGS].set(x, z, U.uTime.value);
+  const ripple = (x: number, z: number) => rings[next++ % RING].set(x, z, U.uTime.value);
   /** Refresh the reflection every nth frame; 0 leaves the pond with only sky. */
   const reflect = (n: number) => { if (n === every) return; every = n; const { uMirror } = (mesh.material as THREE.ShaderMaterial).uniforms; uMirror.value = +(mirror && n > 0); };
   return { group, ripple, reflect, falls: new THREE.Vector3(38.1, WATER + 0.5, 4.2), shore: (x: number, z: number) => smooth(0, 0.4, WATER - height(x, z)) };

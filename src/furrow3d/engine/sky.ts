@@ -1,7 +1,7 @@
 // The sky, the sun and the moon, and the colour of every hour.
 import * as THREE from 'three';
 import { clamp, smooth } from './noise';
-import { COMMON, U } from './shared';
+import { COMMON, SHOWN, U } from './shared';
 
 interface Hour { at: number; zenith: string; horizon: string; glow: string; sun: string; bright: number; above: string; below: string; fill: number; air: number; mist: number; lift: number }
 /** The day, from midnight to midnight. bright: sun or moon. fill: light from the sky itself. lift: exposure. */
@@ -73,6 +73,7 @@ export function createSky(shadows: number) {
         vec3 lit = mix(uHorizon * .72 + uZenith * .15, uHorizon * .55 + uSunColour * .25 + uGlow * (.2 + pow(s, 4.) * .9), rim);
         c = mix(c, lit, body * .86);
         gl_FragColor = vec4(c, 1.);
+        ${SHOWN}
       }`,
   });
   const dome = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 24), material);

@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { POND } from '../../furrow/rules/data';
 import { bumps, clamp, layered, ridged, smooth } from './noise';
+import { shape } from './quality';
 import { paint } from './shared';
 
 type Point = [number, number];
@@ -107,7 +108,7 @@ vec3 meadow(vec2 p) {
 
 export function createLand(tiles: { meadow: THREE.Texture; dirt: THREE.Texture; stone: THREE.Texture }) {
   const group = new THREE.Group();
-  const west = -30, north = -26, wide = 98, tall = 64, step = 0.36;
+  const west = -30, north = -26, wide = 98, tall = 64, step = shape.coarse ? 0.52 : 0.36;
   const cols = Math.round(wide / step), rows = Math.round(tall / step);
   const geometry = new THREE.PlaneGeometry(wide, tall, cols, rows).rotateX(-Math.PI / 2).translate(west + wide / 2, 0, north + tall / 2);
   const position = geometry.attributes.position;

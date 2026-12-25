@@ -14,3 +14,7 @@
 .is-3d .fw-veil { bottom: 0; }
 
 .f3-graphics { display: flex; align-items: center; gap: calc(var(--u) * 8); font-weight: 800; } .f3-graphics span { margin-right: .3em; } .fw-app .f3-graphics .fw-button { min-height: calc(var(--u) * 36); padding: 0 .9em; }
+.f3-report { font-size: 16px; line-height: 1.35; } .f3-report b { font-variant-numeric: tabular-nums; } .f3-report span { display: block; overflow-wrap: anywhere; opacity: .7; }
+/* The light drawing has no finishing passes, so the page darkens the corners. */
+.f3-view.is-plain::before { content: ''; position: absolute; inset: 0; z-index: 1; pointer-events: none; background: radial-gradient(ellipse 78% 74% at 50% 44%, #0000 55%, #120c1c66); } .f3-view > .f3-pin { z-index: 2; }
+@media (max-aspect-ratio: 5/4) and (max-width: 640px) { .f3-graphics { flex-wrap: wrap; justify-content: center; } }

@@ -4,7 +4,7 @@ import { COOP_AT } from '../../furrow/rules/data';
 import { ball, join, rod, tinted } from './craft';
 import { height } from './land';
 import { stream } from './noise';
-import { COMMON, U } from './shared';
+import { COMMON, SHOWN, U } from './shared';
 
 function henShape(hex: string, wing: string) {
   const body = join([
@@ -47,7 +47,7 @@ export function createCreatures(material: THREE.Material) {
         float here = smoothstep(.35 + aSeed.w * .35, .5 + aSeed.w * .35, springAt(p)) * (1. - uNight) * step(uWet, .1); q *= here * 1.15; vR = length(position.xz) * 9.;
         vC = aSeed.w < .4 ? vec3(1., .78, .2) : aSeed.w < .7 ? vec3(.95, .95, 1.) : vec3(.5, .62, 1.); gl_Position = projectionMatrix * viewMatrix * vec4(q + vec3(p.x, y, p.y), 1.);
       }`,
-    fragmentShader: 'uniform vec3 uZenith, uHorizon, uSunColour; varying vec3 vC; varying float vR; void main() { gl_FragColor = vec4(vC * (1. - .65 * smoothstep(.75, .95, vR)) * ((uZenith + uHorizon) * .3 + uSunColour * .28), 1.); }',
+    fragmentShader: 'uniform vec3 uZenith, uHorizon, uSunColour; varying vec3 vC; varying float vR; void main() { gl_FragColor = vec4(vC * (1. - .65 * smoothstep(.75, .95, vR)) * ((uZenith + uHorizon) * .3 + uSunColour * .28), 1.);' + SHOWN + '}',
   }));
   flutter.frustumCulled = false; flutter.layers.set(1);
 
@@ -60,7 +60,7 @@ export function createCreatures(material: THREE.Material) {
     vertexShader: `uniform float uTime, uNight, uWet; attribute float aId; varying vec3 vW;
       void main() { float lap = fract(uTime / 74.) * 2. - 1.; vec3 q = position * .55; q.y += abs(position.x) * sin(uTime * 5.5 + aId * 1.7) * .3; float side = mod(aId, 2.) * 2. - 1., row = floor((aId + 1.) * .5);
         vec3 p = vec3(lap * 95. + 17. - row * 1.7, 15. + sin(uTime * .3 + aId) * .6 + sin(uTime * .1) * 2., -30. + side * row * 1.5); q = q.zyx; gl_Position = projectionMatrix * viewMatrix * vec4(p + q, 1.); vW = p; if (uNight > .5 || uWet > .3) gl_Position = vec4(2., 2., 2., 1.); }`,
-    fragmentShader: 'uniform vec3 uHorizon; varying vec3 vW; void main() { gl_FragColor = vec4(uHorizon * .28, .8); }',
+    fragmentShader: 'uniform vec3 uHorizon; varying vec3 vW; void main() { gl_FragColor = vec4(uHorizon * .28, .8);' + SHOWN + '}',
   }));
   birds.frustumCulled = false; birds.layers.set(1);
   group.add(flutter, birds);

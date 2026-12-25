@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { height } from './land';
 import { stream } from './noise';
-import { COMMON, U } from './shared';
+import { COMMON, SHOWN, U } from './shared';
 
 export type Bit = 'dust' | 'drop' | 'chip' | 'petal' | 'spark' | 'smoke';
 const KIND: Record<Bit, number> = { dust: 0, drop: 1, chip: 2, petal: 3, spark: 4, smoke: 5 };
@@ -30,11 +30,11 @@ export function createSparks() {
         else if (kind < 1.5) { alpha = smoothstep(1., .75, length(p * vec2(1.5, 1.) + vec2(0., .1))) * .85; c = c * day + uSunColour * .25 * smoothstep(.4, .1, length(p - vec2(-.2, .3))); }
         else if (kind < 2.5) { alpha = step(max(abs(p.x) * .9 + abs(p.y) * .55, abs(p.y)), .72); c *= day * (1.1 - .5 * p.y); }
         else if (kind < 3.5) { alpha = smoothstep(1., .82, length(p * vec2(1.7, 1.)) + max(0., p.y) * .25); c *= day * (.85 + .3 * p.x) * 1.15; }
-        else if (kind < 4.5) { float s = exp(-d * d * 20.) + .16 * exp(-d * d * 4.) + .45 * exp(-abs(p.x) * 18.) * exp(-abs(p.y) * 3.) + .45 * exp(-abs(p.y) * 18.) * exp(-abs(p.x) * 3.); s *= smoothstep(1., .6, d); gl_FragColor = vec4(c * s * fade * 1.9, 0.); return; }
+        else if (kind < 4.5) { float s = exp(-d * d * 20.) + .16 * exp(-d * d * 4.) + .45 * exp(-abs(p.x) * 18.) * exp(-abs(p.y) * 3.) + .45 * exp(-abs(p.y) * 18.) * exp(-abs(p.x) * 3.); s *= smoothstep(1., .6, d); gl_FragColor = vec4(c * 1.9, 1.); ${SHOWN} gl_FragColor = vec4(gl_FragColor.rgb * s * fade, 0.); return; }
         else { float n = texture2D(uPaint, p * .12 + vL.w).r; alpha = smoothstep(1., .0, d + (n - .5) * .7) * .34; c *= day; }
         alpha *= fade; if (alpha < .01) discard;
         c = haze(c, vW, cameraPosition);
-        gl_FragColor = vec4(c * alpha, alpha);
+        gl_FragColor = vec4(c, alpha); ${SHOWN} gl_FragColor.rgb *= alpha;
       }`,
   });
   const points = new THREE.Points(geometry, material);
@@ -116,8 +116,8 @@ export function createSparks() {
       uniform vec3 uZenith, uHorizon, uSunColour; varying float vKind; varying float vA; varying float vTurn; varying vec3 vC;
       void main() {
         vec2 p = gl_PointCoord * 2. - 1.; if (vA < .01) discard;
-        if (vKind > .5) { p = mat2(cos(vTurn), -sin(vTurn), sin(vTurn), cos(vTurn)) * p; p.x *= 1.35 + abs(sin(vTurn * 1.3)) * 1.6; float a = smoothstep(1., .75, length(p) + max(0., p.y) * .3) * vA; gl_FragColor = vec4(vC * ((uZenith + uHorizon) * .3 + uSunColour * .3) * a, a); }
-        else { float d = length(p); gl_FragColor = vec4(vC * (exp(-d * d * 9.) + exp(-d * 3.2) * .25) * smoothstep(1., .7, d) * vA * 1.7, 0.); }
+        if (vKind > .5) { p = mat2(cos(vTurn), -sin(vTurn), sin(vTurn), cos(vTurn)) * p; p.x *= 1.35 + abs(sin(vTurn * 1.3)) * 1.6; float a = smoothstep(1., .75, length(p) + max(0., p.y) * .3) * vA; gl_FragColor = vec4(vC * ((uZenith + uHorizon) * .3 + uSunColour * .3), a); ${SHOWN} gl_FragColor.rgb *= a; }
+        else { float d = length(p); gl_FragColor = vec4(vC * 1.7, 1.); ${SHOWN} gl_FragColor = vec4(gl_FragColor.rgb * (exp(-d * d * 9.) + exp(-d * 3.2) * .25) * smoothstep(1., .7, d) * vA, 0.); }
       }`,
   }));
   drifting.frustumCulled = false; drifting.renderOrder = 7; drifting.layers.set(1);
@@ -132,7 +132,7 @@ export function createSparks() {
     uniforms: U, transparent: true, depthWrite: false,
     vertexShader: `uniform float uTime, uWet; uniform vec3 uFocus; attribute vec4 aSeed; varying float vA;
       void main() { vec3 box = vec3(34., 13., 30.); vec3 q = aSeed.xyz * box + vec3(uTime * 2.4, -uTime * (15. + aSeed.x * 5.), 0.); vec3 low = vec3(uFocus.x, 6., uFocus.z + 1.) - box * .5; q = low + mod(q - low, box); q += vec3(-.09, .62, 0.) * aSeed.w; vA = uWet * (1. - aSeed.w) * .5; gl_Position = projectionMatrix * viewMatrix * vec4(q, 1.); }`,
-    fragmentShader: 'varying float vA; uniform vec3 uHorizon; void main() { gl_FragColor = vec4(uHorizon * 1.2 + .15, vA); }',
+    fragmentShader: 'varying float vA; uniform vec3 uHorizon; void main() { gl_FragColor = vec4(uHorizon * 1.2 + .15, vA);' + SHOWN + '}',
   }));
   rain.frustumCulled = false; rain.renderOrder = 8; rain.layers.set(1);
   group.add(rain);
@@ -147,7 +147,7 @@ export function createSparks() {
     vertexShader: 'attribute vec2 aAlong; varying vec2 vS; void main() { vS = aAlong; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.); }',
     fragmentShader: `uniform float uTime, uShow; uniform vec3 uStreakColour; varying vec2 vS;
       void main() { float across = abs(fract(vS.y + .001) * 4. - 1.), t = vS.x; vec3 rainbow = .55 + .45 * cos(6.283 * (vec3(0., .33, .67) + t * 1.1 + floor(vS.y) * .2 - uTime * .22)); vec3 c = mix(uStreakColour, rainbow, smoothstep(.72, 1., uShow));
-        float a = pow(1. - t, 1.5) * smoothstep(0., .05, t) * (1. - across * across * .75) * smoothstep(.45, .95, uShow); gl_FragColor = vec4(c * a * 1.25, a * .25); }`,
+        float a = pow(1. - t, 1.5) * smoothstep(0., .05, t) * (1. - across * across * .75) * smoothstep(.45, .95, uShow); gl_FragColor = vec4(c * 1.25, 1.); ${SHOWN} gl_FragColor = vec4(gl_FragColor.rgb * a, a * .25); }`,
   }));
   band.frustumCulled = false; band.renderOrder = 6; band.layers.set(1);
   group.add(band);
@@ -179,7 +179,7 @@ export function createFlame() {
     vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
     fragmentShader: `uniform float uTime; uniform sampler2D uPaint; varying vec2 vUv;
       void main() { vec2 p = vec2(vUv.x * 2. - 1., vUv.y); float n = texture2D(uPaint, vec2(vUv.x * .35, vUv.y * .3 - uTime * .42)).g, m = texture2D(uPaint, vec2(vUv.x * .8 + .4, vUv.y * .5 - uTime * .7)).g;
-        p.x += (n - .5) * 1.1 * p.y; float shape = (1. - p.y) * .78 * smoothstep(-.02, .18, p.y + .1) + (m - .5) * .5 * p.y; float a = smoothstep(0., .28, shape - abs(p.x)); vec3 c = mix(vec3(1.6, .22, .03), vec3(2.6, 1.25, .3), smoothstep(.1, .55, shape - abs(p.x))); gl_FragColor = vec4(c * a, a * .35); }`,
+        p.x += (n - .5) * 1.1 * p.y; float shape = (1. - p.y) * .78 * smoothstep(-.02, .18, p.y + .1) + (m - .5) * .5 * p.y; float a = smoothstep(0., .28, shape - abs(p.x)); vec3 c = mix(vec3(1.6, .22, .03), vec3(2.6, 1.25, .3), smoothstep(.1, .55, shape - abs(p.x))); gl_FragColor = vec4(c, 1.); ${SHOWN} gl_FragColor = vec4(gl_FragColor.rgb * a, a * .35); }`,
   });
   const group = new THREE.Group();
   for (let i = 0; i < 3; i++) { const sheet = new THREE.Mesh(new THREE.PlaneGeometry(0.72, 1.05).translate(0, 0.5, 0), material); sheet.rotation.y = i * 1.047; sheet.renderOrder = 5; sheet.layers.set(1); group.add(sheet); }

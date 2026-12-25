@@ -16,6 +16,8 @@ export function createCamera(calm: boolean) {
   const hand = { turn: 0, tilt: 0, far: 1, rest: 9, held: false };
   let push = 0, special: { shot: Shot; left: number; spin: number } | null = null, placed = false, first = true;
   const focus = new THREE.Vector3();
+  /** 0 for a wide picture, 1 for a phone held upright. */
+  let upright = 0;
 
   function frame(farm: Farm, at: THREE.Vector3, going: THREE.Vector3, walking: boolean, time: number): Shot {
     if (farm.asleep) return { x: 11.2, z: 2.4, turn: Math.sin(time * 0.05) * 7 * DEG, tilt: 2.5 * DEG, far: 14.4, lift: 2.15 };
@@ -49,8 +51,8 @@ export function createCamera(calm: boolean) {
     placed = true;
     for (const key of ['x', 'z', 'turn', 'tilt', 'far', 'lift'] as const) now[key] += (want[key] - now[key]) * k;
     if (first) { first = false; if (!calm) { now.far += 5; now.tilt -= 9 * DEG; now.lift += 1.2; } }
-    const sway = calm ? 0 : 1, turn = now.turn + hand.turn + Math.sin(time * 0.17) * 1.5 * DEG * sway, tilt = clamp(now.tilt + hand.tilt + Math.sin(time * 0.23 + 1) * 0.6 * DEG * sway, 2 * DEG, 74 * DEG);
-    const far = now.far * hand.far * (1 - push * 0.045) * clamp(1.62 / Math.max(0.6, camera.aspect), 0.92, 2.1), ground = height(now.x, now.z);
+    const sway = calm ? 0 : 1, turn = now.turn + hand.turn + Math.sin(time * 0.17) * 1.5 * DEG * sway, tilt = clamp(now.tilt + upright * 5 * DEG + hand.tilt + Math.sin(time * 0.23 + 1) * 0.6 * DEG * sway, 2 * DEG, 74 * DEG);
+    const far = now.far * hand.far * (1 - push * 0.045) * (upright ? 1.05 + upright * 0.17 : clamp(1.62 / camera.aspect, 0.92, 1.2)), ground = height(now.x, now.z);
     focus.set(now.x, ground + now.lift, now.z);
     camera.position.set(focus.x + Math.sin(turn) * Math.cos(tilt) * far, focus.y + Math.sin(tilt) * far, focus.z + Math.cos(turn) * Math.cos(tilt) * far);
     camera.position.y = Math.max(camera.position.y, height(camera.position.x, camera.position.z) + 0.55);
@@ -69,8 +71,10 @@ export function createCamera(calm: boolean) {
     home() { hand.rest = 99; hand.turn = Math.atan2(Math.sin(hand.turn), Math.cos(hand.turn)); },
     size(wide: number, tall: number, hidden: number) {
       camera.aspect = wide / tall;
+      // An upright picture opens the lens rather than backing away, so the farmer never gets small.
+      upright = clamp((1.35 - camera.aspect) / 0.9); camera.fov = 39 + upright * 21;
       // The cards cover the foot of the page, so the middle of the picture sits above them.
-      camera.setViewOffset(wide, tall, 0, hidden * 0.3, wide, tall);
+      camera.setViewOffset(wide, tall, 0, hidden * (0.3 + upright * 0.04), wide, tall);
     },
   };
 }

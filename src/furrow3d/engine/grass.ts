@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { bumps, layered, stream } from './noise';
 import { MEADOW, height, lushness, sampled } from './land';
+import { shape } from './quality';
 import { paint } from './shared';
 
 /** Bends a stalk: gusts roll across the meadow, and the farmer pushes what they walk through. */
@@ -18,7 +19,7 @@ const CHUNK = 7;
 const AREA = { x0: -9, x1: 43, z0: -5, z1: 24 };
 
 function blade() {
-  const position: number[] = [], index: number[] = [], rows = 4;
+  const position: number[] = [], index: number[] = [], rows = shape.coarse ? 2 : 4;
   for (let r = 0; r < rows; r++) {
     const t = r / (rows - 0.25), w = (1 - t * 0.55) * (r === rows - 1 ? 0.62 : 1);
     position.push(-w, t, 0, w, t, 0);
@@ -113,7 +114,7 @@ function flowerShape(petals: number, long: number, cup: number) {
   parts.push(shade(new THREE.CylinderGeometry(0.008, 0.012, 1, 3, 2, true).translate(0, 0.5, 0), 0));
   for (let i = 0; i < 2; i++) parts.push(shade(new THREE.PlaneGeometry(0.05, 0.4, 1, 2).translate(0, 0.2, 0).rotateX(0.6).rotateY(i * 3 + 0.6), 0));
   for (let i = 0; i < petals; i++) {
-    const petal = new THREE.PlaneGeometry(long * (4.6 / petals), long, 2, 2), p = petal.attributes.position;
+    const petal = new THREE.PlaneGeometry(long * (4.6 / petals), long, shape.coarse ? 1 : 2, shape.coarse ? 1 : 2), p = petal.attributes.position;
     for (let v = 0; v < p.count; v++) { const t = p.getY(v) / long + 0.5; p.setX(v, p.getX(v) * Math.sin(Math.PI * (0.2 + t * 0.66))); p.setZ(v, Math.sin(t * Math.PI) * -0.012); }
     petal.translate(0, long / 2 + 0.008, 0).rotateX(-Math.PI / 2 + cup).rotateY((i / petals) * Math.PI * 2).translate(0, 1, 0);
     petal.computeVertexNormals();

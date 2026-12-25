@@ -1,12 +1,13 @@
 // The farm seen in the round. The valley draws itself on the canvas; this ties it to the page and adds the few words that float over it.
-import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { WorldProps } from '../furrow/Page';
 import { goal } from '../furrow/rules/brain';
 import { project } from '../furrow/rules/farm';
 import type { Beat, Note } from '../furrow/rules/work';
 import { Art, Star, goodArt } from '../furrow/ui/bits';
 import { createValley, loadPictures, type Valley } from './engine/valley';
-import { readLevel } from './engine/quality';
+import { readLevel, type Level } from './engine/quality';
+import { useLook } from './useLook';
 
 /** Words that stay over a place in the valley as the camera moves. */
 function Pin({ valley, x, z, up, children }: { valley: Valley | null; x: number; z: number; up: number; children: ReactNode }) {
@@ -32,16 +33,22 @@ function usePops(beat: Beat | null, beats: number): Pop[] {
 export function World3D({ farm, beat, beats }: WorldProps) {
   const host = useRef<HTMLElement>(null), canvas = useRef<HTMLCanvasElement>(null);
   const [valley, setValley] = useState<Valley | null>(null), [trouble, setTrouble] = useState(false);
+  // Phones take the graphics chip away from a page in the background, or from one that asks too much. The valley is built again either way, lighter in the second case.
+  const [round, setRound] = useState(0), level = useRef<Level>(readLevel());
   const latest = useRef(farm);
   latest.current = farm;
   const pops = usePops(beat, beats);
 
   useEffect(() => {
     let made: Valley | null = null, gone = false, watch: ResizeObserver | null = null;
+    const drawing = canvas.current!;
+    const again = () => { document.removeEventListener('visibilitychange', again); if (gone) return; if (document.hidden) document.addEventListener('visibilitychange', again); else { setValley(null); setRound(n => n + 1); } };
+    const lost = (event: Event) => { event.preventDefault(); if (gone) return; if (!document.hidden) level.current = 'low'; made?.hold(true); again(); };
+    drawing.addEventListener('webglcontextlost', lost);
     loadPictures(`${import.meta.env.BASE_URL}assets/runtime/`).then(pictures => {
       if (gone || !canvas.current || !host.current) return;
       const view = host.current;
-      made = createValley(canvas.current, pictures, readLevel(), matchMedia('(prefers-reduced-motion: reduce)').matches);
+      made = createValley(canvas.current, pictures, level.current, matchMedia('(prefers-reduced-motion: reduce)').matches);
       const fit = () => made!.resize(view.clientWidth, view.clientHeight, view.parentElement!.querySelector<HTMLElement>('.fw-tray')?.offsetHeight ?? 0);
       watch = new ResizeObserver(fit);
       watch.observe(view);
@@ -51,19 +58,15 @@ export function World3D({ farm, beat, beats }: WorldProps) {
       if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__valley = made;
       setValley(made);
     }).catch(error => { console.error(error); if (!gone) setTrouble(true); });
-    return () => { gone = true; watch?.disconnect(); made?.dispose(); };
-  }, []);
+    return () => { gone = true; document.removeEventListener('visibilitychange', again); drawing.removeEventListener('webglcontextlost', lost); watch?.disconnect(); made?.dispose(); };
+  }, [round]);
   useLayoutEffect(() => { valley?.sync(farm, beat); }, [farm]);
 
-  // Drag the valley to look around, roll the wheel to move closer. Double-click to come home.
-  const grip = useRef<{ x: number; y: number } | null>(null);
-  const down = (event: PointerEvent) => { if (event.button > 0 && event.button !== 2) return; event.currentTarget.setPointerCapture(event.pointerId); grip.current = { x: event.clientX, y: event.clientY }; valley?.view.grab(true); };
-  const move = (event: PointerEvent) => { const from = grip.current; if (!from) return; valley?.view.drag(event.clientX - from.x, event.clientY - from.y); grip.current = { x: event.clientX, y: event.clientY }; };
-  const up = () => { grip.current = null; valley?.view.grab(false); };
+  const looking = useLook(valley?.view);
 
   const next = project(farm), target = farm.asleep ? null : goal(farm, farm.task), fighting = farm.line && farm.task.job === 'fish' && target;
-  return <section ref={host} className="fw-view f3-view" aria-label="The farm" data-drop="farm">
-    <canvas ref={canvas} className="f3-canvas" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onContextMenu={event => event.preventDefault()} onDoubleClick={() => valley?.view.home()} onWheel={event => valley?.view.zoom(event.deltaY > 0 ? 1.08 : 0.926)} data-drop="farm" />
+  return <section ref={host} className={`fw-view f3-view${valley?.plain ? ' is-plain' : ''}`} aria-label="The farm" data-drop="farm">
+    <canvas key={round} ref={canvas} className="f3-canvas" {...looking} data-drop="farm" />
     {next && farm.site !== null && <Pin valley={valley} x={next.spot[0]} z={next.spot[1]} up={2.1}><span className="fw-bar f3-site"><i style={{ width: `${(1 - farm.site / next.work) * 100}%` }} /></span></Pin>}
     {fighting && <Pin valley={valley} x={target.look[0]} z={target.look[1]} up={0.55}><span className="fw-fight f3-fight">{Array.from({ length: Math.max(1, farm.line!.fight) }, (_, i) => <i key={i} />)}</span></Pin>}
     {pops.map(pop => <Pin key={pop.id} valley={valley} x={pop.x} z={pop.y} up={(pop.tone === 'rest' ? 1.5 : 1.45) + pop.order * 0.42}>

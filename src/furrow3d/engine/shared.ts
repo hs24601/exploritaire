@@ -72,6 +72,9 @@ vec3 haze(vec3 colour, vec3 world, vec3 eye) {
 }
 `;
 
+/** The last two steps of any shader written by hand. They do nothing when the finishing passes follow, and give the final colour when the picture is drawn straight to the screen. */
+export const SHOWN = '\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n';
+
 export interface Patch {
   /** Names the shader so identical ones are shared. */
   key: string;

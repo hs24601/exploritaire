@@ -2,7 +2,8 @@
 import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { layered, stream, type Stream } from './noise';
-import { paint } from './shared';
+import { shape as cut } from './quality';
+import { SHOWN, paint } from './shared';
 
 const colour = new THREE.Color(), tone = new THREE.Color();
 type V3 = [number, number, number];
@@ -42,7 +43,7 @@ export const join = (parts: THREE.BufferGeometry[]) => mergeGeometries(parts)!;
 
 /** A chiselled stone: a ball cut by flat faces with worn, rounded edges. */
 export function stone(r: Stream, size: V3, cuts = 13, tones: string[] = ['#7f8794', '#8f939c', '#a19a8d', '#6f7888']): THREE.BufferGeometry {
-  const ball = new THREE.IcosahedronGeometry(1, Math.max(...size) > 0.6 ? 7 : 4);
+  const ball = new THREE.IcosahedronGeometry(1, cut.coarse ? (Math.max(...size) > 0.6 ? 4 : 2) : Math.max(...size) > 0.6 ? 7 : 4);
   ball.deleteAttribute('uv'); ball.deleteAttribute('normal');
   const g = mergeVertices(ball, 1e-4), p = g.attributes.position, v = new THREE.Vector3(), sharp = 15;
   const faces = Array.from({ length: cuts }, () => ({ n: new THREE.Vector3(r.between(-1, 1), r.between(-1, 1), r.between(-1, 1)).normalize(), d: r.between(0.62, 0.9), hue: new THREE.Color(r.pick(tones)).multiplyScalar(r.between(0.84, 1.12)) }));
@@ -102,7 +103,7 @@ export function createDen(material: THREE.Material, height: (x: number, z: numbe
   const cave = new THREE.Mesh(new THREE.SphereGeometry(1.25, 20, 12).scale(0.92, 1.35, 0.9).translate(11, 0.55, 1.75), new THREE.ShaderMaterial({
     side: THREE.BackSide, uniforms: { uWarm: { value: 0 } },
     vertexShader: 'varying vec3 vP; void main() { vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
-    fragmentShader: 'varying vec3 vP; uniform float uWarm; void main() { float deep = smoothstep(2.4, .9, vP.z), low = smoothstep(1.6, -.2, vP.y); vec3 c = mix(vec3(.10, .075, .07), vec3(.012, .010, .016), deep); c += vec3(1., .46, .15) * uWarm * (low * .55 + .12) * (.5 + deep); gl_FragColor = vec4(c, 1.); }',
+    fragmentShader: 'varying vec3 vP; uniform float uWarm; void main() { float deep = smoothstep(2.4, .9, vP.z), low = smoothstep(1.6, -.2, vP.y); vec3 c = mix(vec3(.10, .075, .07), vec3(.012, .010, .016), deep); c += vec3(1., .46, .15) * uWarm * (low * .55 + .12) * (.5 + deep); gl_FragColor = vec4(c, 1.);' + SHOWN + '}',
   }));
   const straw = new THREE.Mesh(join(Array.from({ length: 46 }, () => rod(0.012, 0.012, r.between(0.4, 0.8), r.pick(['#d9b45c', '#c79a45', '#e8cc80']), { turn: [Math.PI / 2 + r.between(-0.12, 0.12), r.next() * 6, 0], move: [11 + r.between(-0.62, 0.62), 0.06 + r.next() * 0.12, 2.5 + r.between(-0.34, 0.34)] }, 3))), material);
   straw.receiveShadow = true;

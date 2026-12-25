@@ -26,11 +26,11 @@ describe('the valley', () => {
   });
 });
 describe('keeping pace', () => {
-  const run = (level: 'auto' | 'high' | 'low', dt: number, seconds: number) => { const pace = createPace(level); for (let t = 0; t < seconds; t += dt) pace.frame(dt); return pace.now; };
+  const run = (steady: boolean, dt: number, seconds: number) => { const pace = createPace(steady); for (let t = 0; t < seconds; t += dt) pace.frame(dt); return pace.now; };
   it('gives ground only when frames run late', () => {
-    expect(run('auto', 1 / 60, 20).sharp).toBe(1);
-    expect(run('auto', 1 / 25, 4).sharp).toBeLessThan(1);
-    expect(run('auto', 1 / 25, 40).mirror).toBe(false);
-    expect(run('high', 1 / 25, 40).sharp).toBe(1);
+    expect(run(false, 1 / 60, 20).sharp).toBe(1);
+    expect(run(false, 1 / 25, 4).sharp).toBeLessThan(1);
+    expect(run(false, 1 / 25, 40).mirror).toBe(false);
+    expect(run(true, 1 / 25, 40).sharp).toBe(1);
   });
 });

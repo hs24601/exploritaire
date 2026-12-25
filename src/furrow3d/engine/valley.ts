@@ -9,12 +9,12 @@ import { createCamera } from './camera';
 import { createCrags, createDen, craftMaterial, join, stone } from './craft';
 import { createCreatures } from './creatures';
 import { createCrops } from './crops';
-import { createFinish } from './finish';
+import { createFinish, createPlainFinish } from './finish';
 import { createFlowers, createGrass } from './grass';
 import { Walker, createFolk, facing } from './kin';
 import { createLand, height } from './land';
 import { clamp, stream } from './noise';
-import { buildFor, createPace, type Level } from './quality';
+import { buildFor, createPace, report, type Level } from './quality';
 import { U, readyPaint } from './shared';
 import { createSky } from './sky';
 import { createFlame, createSparks } from './sparks';
@@ -47,18 +47,18 @@ const v = new THREE.Vector3(), tip = new THREE.Vector3(), centre = new THREE.Vec
 export interface Pin { el: HTMLElement; at: [x: number, z: number]; up: number }
 
 export function createValley(canvas: HTMLCanvasElement, pictures: Pictures, level: Level, calm: boolean) {
-  const spec = buildFor(level), pace = createPace(level);
+  const spec = buildFor(level), pace = createPace(level === 'high', spec.direct ? 1 : 0);
   readyPaint();
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false, depth: false });
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: spec.direct, powerPreference: 'high-performance', stencil: false, depth: spec.direct });
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.shadowMap.autoUpdate = false;
   renderer.info.autoReset = false;
-  const scene = new THREE.Scene(), view = createCamera(calm), finish = createFinish(renderer, spec.samples, spec.corners);
+  const scene = new THREE.Scene(), view = createCamera(calm), finish = spec.direct ? createPlainFinish(renderer) : createFinish(renderer, spec.samples, spec.corners);
 
   const sky = createSky(spec.shadows), stonework = craftMaterial(0.85), timber = craftMaterial(0);
   const land = createLand({ meadow: pictures.meadow, dirt: pictures.dirt, stone: pictures.stone });
-  const grass = createGrass(spec.blades), flowers = createFlowers(spec.flowers), trees = createTrees(spec.forest), water = createWater(spec.mirror);
+  const grass = createGrass(spec.blades), flowers = createFlowers(spec.flowers), trees = createTrees(spec.forest), water = createWater(spec.mirror, spec.direct);
   const den = createDen(stonework, height), crags = createCrags(stonework, height), stall = createStall(timber), buildings = createBuildings(timber);
   const crops = createCrops(), creatures = createCreatures(timber), folk = createFolk(pictures.folk), sparks = createSparks(), flame = createFlame();
   const hero = new Walker(pictures.hero, 6, 1.62, 'hero', timber, { map: pictures.nap, size: [1.5, 1.02] }), banks = new Walker(pictures.banks, 5, 1.3, 'banks', timber);
@@ -290,8 +290,9 @@ export function createValley(canvas: HTMLCanvasElement, pictures: Pictures, leve
     if (w < 2 || h < 2) return;
     wide = w; tall = h; hidden = covered;
     const ratio = Math.min(devicePixelRatio || 1, spec.sharp) * pace.now.sharp;
+    report.wide = Math.round(w * ratio); report.tall = Math.round(h * ratio);
     renderer.setPixelRatio(ratio); renderer.setSize(w, h, false);
-    finish.resize(Math.round(w * ratio), Math.round(h * ratio));
+    finish.resize(report.wide, report.tall);
     view.size(w, h, covered); sparks.resize(h * ratio, view.camera.fov);
   }
   /** One frame by hand; tests use this. */
@@ -308,7 +309,7 @@ export function createValley(canvas: HTMLCanvasElement, pictures: Pictures, leve
     step(Math.min(0.05, dt));
   }
   return {
-    sync, resize, step, update, view, on,
+    sync, resize, step, update, view, on, scene, plain: spec.direct,
     start() { frame = requestAnimationFrame(tick); },
     hold(still: boolean) { held = still; },
     pin(p: Pin) { pins.add(p); pinAll(); return () => { pins.delete(p); }; },
