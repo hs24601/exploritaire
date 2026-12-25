@@ -20,12 +20,14 @@ export function createView(calm: boolean) {
   /** Moves the shot used for planning just far enough off that every lot lies between the head of the page and the cards. */
   function fit(top: number, bottom: number) {
     const eye = camera.clone(), spots = LOTS.flatMap(({ at: [x, z] }) => [[x - LOT_ROOM, z], [x + LOT_ROOM, z], [x, z - LOT_ROOM], [x, z + LOT_ROOM]]);
-    whole.tilt = (48 + upright * 8) * DEG;
+    whole.tilt = (48 + upright * 12) * DEG;
     for (whole.far = 18; whole.far < 70; whole.far += 1) {
       const reach = whole.far * distance();
       eye.position.set(CENTRE[0], Math.sin(whole.tilt) * reach, CENTRE[1] + Math.cos(whole.tilt) * reach); eye.lookAt(CENTRE[0], 0, CENTRE[1]); eye.updateMatrixWorld();
       // Sliding the camera along the green barely changes the picture's size, so one try tells how far to slide.
-      for (let slide = -4; slide <= 14; slide += 0.5) if (spots.every(([x, z]) => { hit.set(x, height(x, z), z - slide).project(eye); const px = (hit.x + 1) / 2 * wide, py = (1 - hit.y) / 2 * tall; return px > 6 && px < wide - 6 && py > top && py < bottom; })) { whole.z = CENTRE[1] + slide; return; }
+      const fits: number[] = [];
+      for (let slide = -20; slide <= 20; slide += 0.5) if (spots.every(([x, z]) => { hit.set(x, height(x, z), z - slide).project(eye); const px = (hit.x + 1) / 2 * wide, py = (1 - hit.y) / 2 * tall; return px > 6 && px < wide - 6 && py > top && py < bottom; })) fits.push(slide);
+      if (fits.length) { whole.z = CENTRE[1] + fits[fits.length >> 1]; return; }
     }
   }
   const distance = () => upright ? 1 + upright * 0.1 : clamp(1.62 / camera.aspect, 0.92, 1.15);

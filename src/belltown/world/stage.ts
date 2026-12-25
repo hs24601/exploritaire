@@ -286,6 +286,9 @@ export function createStage(canvas: HTMLCanvasElement, pictures: Pictures, level
     // Nothing here hides the one thing you are following, so nothing thins out.
     U.uFocus.value.copy(view.focus).setY(100);
     sky.update(hour, 0, v.set(CENTRE[0], 0, CENTRE[1] + 1).lerp(view.focus, 0.5), Math.floor(clock / 1440));
+    // Drawing back to see the whole town should not bury it in the air between.
+    const clear = Math.min(1, 20 / view.camera.position.distanceTo(view.focus));
+    U.uAir.value *= clear; U.uMist.value *= clear ** 3;
     const night = sky.state.night, dusk = clamp(night + (hour > 12 ? clamp((hour - 18.4) / 1.4) : clamp((6.7 - hour) / 1.2)) * 0.8);
     glass.glow.value = glass.day + dusk * 3.4; poolGlow.value = dusk * (0.36 + Math.sin(time * 7) * 0.012); pools.visible = dusk > 0.02;
     dream += ((town.night ? 0.7 : 0) - dream) * ease(1.5);
@@ -330,7 +333,13 @@ export function createStage(canvas: HTMLCanvasElement, pictures: Pictures, level
   /** Words never climb behind the head of the page. */
   let brow = 0;
   function pinAll() {
-    for (const { el, at, up } of pins) { v.set(at[0], height(at[0], at[1]) + up, at[1]).project(view.camera); el.style.transform = `translate(${((v.x + 1) / 2 * wide).toFixed(1)}px, ${Math.max((1 - v.y) / 2 * tall, brow).toFixed(1)}px)`; el.style.visibility = v.z < 1 ? 'visible' : 'hidden'; }
+    for (const { el, at, up } of pins) {
+      v.set(at[0], height(at[0], at[1]) + up, at[1]).project(view.camera);
+      let x = (v.x + 1) / 2 * wide;
+      // Words beside the edge of the page slide in just far enough to be read; what is out of sight stays out.
+      if (x > 0 && x < wide && (x < 170 || x > wide - 170)) { const half = ((el.firstElementChild as HTMLElement | null)?.offsetWidth ?? 0) / 2 + 6; x = clamp(x, half, Math.max(half, wide - half)); }
+      el.style.transform = `translate(${x.toFixed(1)}px, ${Math.max((1 - v.y) / 2 * tall, brow).toFixed(1)}px)`; el.style.visibility = v.z < 1 ? 'visible' : 'hidden';
+    }
   }
   function resize(w: number, h: number, covered: number) {
     if (w < 2 || h < 2) return;
@@ -338,7 +347,7 @@ export function createStage(canvas: HTMLCanvasElement, pictures: Pictures, level
     const ratio = Math.min(devicePixelRatio || 1, spec.sharp) * pace.now.sharp;
     report.wide = Math.round(w * ratio); report.tall = Math.round(h * ratio);
     renderer.setPixelRatio(ratio); renderer.setSize(w, h, false); finish.resize(report.wide, report.tall);
-    view.size(w, h, covered, brow); sparks.resize(h * ratio, view.camera.fov);
+    view.size(w, h, covered, brow + 40); sparks.resize(h * ratio, view.camera.fov);
   }
   /** One frame by hand; tests use this. */
   function step(dt: number) { update(dt); draw(); pinAll(); }

@@ -1,7 +1,7 @@
 /* Furrow in 3D: the valley fills the page and the cards lie along its foot. */
 .is-3d .f3-view { inset: 0; background: #1b2036; }
 .f3-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; } .f3-canvas:active { cursor: grabbing; }
-.f3-pin { position: absolute; left: 0; top: 0; width: 0; height: 0; display: grid; place-items: center; pointer-events: none; will-change: transform; }
+.f3-pin { position: absolute; left: 0; top: 0; width: 0; height: 0; display: grid; place-items: center; justify-content: center; pointer-events: none; will-change: transform; }
 .is-3d .fw-pop { position: static; translate: none; margin: 0; }
 .f3-site { width: calc(var(--u) * 96); } .is-3d .f3-fight { position: static; }
 .f3-trouble { position: absolute; left: 50%; top: 34%; translate: -50% 0; color: #fff3d8; } .f3-trouble a { color: #ffd97a; }

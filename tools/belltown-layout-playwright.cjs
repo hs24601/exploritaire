@@ -47,7 +47,7 @@ const PARTS = '.fw-day, .fw-purse, .fw-tool, .fw-slate, .fw-say, .fw-column, .fw
     const plan = first.locator('.bt-plan').first();
     await first.mouse.move(...await middle(plan)); await first.mouse.down(); await first.mouse.move(size[0] / 2, size[1] * 0.4, { steps: 4 }); await first.waitForTimeout(60); await settle(first);
     const lots = await free(first), spots = await Promise.all(lots.map(lot => where(first, lot))), foot = (await first.locator('.fw-tray').boundingBox()).y;
-    const [x, y] = spots[2]; await first.mouse.move(x, y, { steps: 3 }); await first.waitForTimeout(80);
+    const [x, y] = spots.reduce((a, b) => b[0] > a[0] ? b : a); await first.mouse.move(x, y, { steps: 3 }); await first.waitForTimeout(80);
     expect(spots.every(([x, y]) => x > 4 && x < size[0] - 4 && y > 60 && y < foot), `${tag}: every free lot is in view while a plan is in hand`);
     await audit(first, `${tag}-planning`, '.f3-view', '.bt-told, .bt-tip');
     await first.mouse.up();
