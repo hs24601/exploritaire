@@ -1,11 +1,11 @@
 // The town: who lives there, what stands where, and how a shift gets its work done. Pure: no React, no drawing.
 import { noise } from '../../hollow/rules/table';
-import { BETTER, CARRY, CENTRE, COATS, COMERS, CREW, DAWN, DEARER, DUSK, FAR, FEAT_EACH, FEAT_MOST, FINDS, FORAGE, FULL, GLAD, GOODS, GREAT, GROWN, HOUSES, HUNGRY, KITCHEN, LOAD, LOTS, MASTER, MOST, NAMES, NEIGHBOURS, PATIENCE, PLANS, PULLS, RAISES, SHIFTS, SITES, STORE, SUPPER, TALLEST, TOWER_AT, TRADES, isHouse, type Find, type Good, type House, type Kind, type Love, type Plan, type Tile, type Trade } from './data';
+import { BETTER, CARRY, CENTRE, COATS, COMERS, CREW, DAWN, DEARER, DUSK, FAR, FEAT_EACH, FEAT_MOST, FEW, FINDS, FIRESIDE, FIRST_PLANS, FORAGE, FULL, GLAD, GOODS, GREAT, GROWN, HOUSES, HUNGRY, KITCHEN, LAND, LAND_AT, LOAD, LOTS, MASTER, MOST, NAMES, NEIGHBOURS, PATIENCE, PLANS, PULLS, RAISES, ROAD_FOLK, SHIFTS, SITES, STORE, SUPPER, TALLEST, TOWER_AT, TRADES, isHouse, type Find, type Good, type House, type Kind, type Love, type Plan, type Tile, type Trade } from './data';
 import { ageOf, befriend, dress, gift, jobOf, keeps, keptBy, morale, practise, skillOf, suits, tasteOf, wanted, type Moment } from './folk';
 import { ARMS, CALLINGS, type Arm, type Calling, type PlaceId, type Relic } from './wilds';
 import type { Gear, Prize } from './trip';
 
-/** Someone who lives here. at: the lot they work on, or build on; -1 for nothing to do, BELL for the green. */
+/** Someone who lives here. at: the lot they work on, or build on, or a place in LAND where they gather by hand; -1 for nothing to do, BELL for the green. */
 export interface Person { id: number; name: string; cat: boolean; coat: number; at: number; builds: boolean; step: number; hungry: boolean;
   /** What they love, whether they have found that out, how many shifts they have put into each thing, how fine their clothes for it are, and their closest friend. */
   love: Love; sure: boolean; did: Partial<Record<Love, number>>; wears: number; pal: number;
@@ -33,12 +33,20 @@ export interface Town {
   today: Day; total: { cards: number; best: number; made: number };
   /** The day the great bell was hung. */
   sung: number;
+  /** The opening: who is still on the road, and how many of them the last bell has brought. It is over when nobody is left out there. */
+  road: number[]; calls: number;
+  /** What each shift of the opening brought, and how many lined up for it. begun: the day all five had a roof. */
+  paces: { hands: number; got: number }[]; begun: number;
   /** Trips made, how often each place has been cleared, and what was brought back from there. */
   trips: number; cleared: Partial<Record<PlaceId, number>>; relics: Relic[];
 }
 /** The green in the middle, where the bell stands. */
 export const BELL = 99;
-export const spotOf = (lot: number): Tile => (lot === BELL ? CENTRE : LOTS[lot].at);
+export const spotOf = (lot: number): Tile => (lot === BELL ? CENTRE : LAND_AT[lot] ?? LOTS[lot].at);
+/** What is gathered here by hand, if this is not a lot at all but a corner of the land. */
+export const wildGood = (lot: number): Good | undefined => GOODS.find(good => LAND[good] === lot);
+/** Still the opening: some of the first five are on the road. */
+export const young = (town: Pick<Town, 'road'>) => town.road.length > 0;
 
 export type Deed = 'work' | 'haul' | 'fetch' | 'hammer' | 'forage' | 'dance';
 export interface Act { who: number; deed: Deed; lot: number; good?: Good; n?: number }
@@ -71,58 +79,66 @@ export const stands = (town: Town, kind: Kind) => town.places.filter(p => p.done
 export const sites = (town: Town) => town.places.filter(p => !p.done);
 /** The levels of it that can be used: a building stays open while it is being raised. */
 export const standing = (place: Place) => (place.done ? place.level : place.level - 1);
-/** Where one more may sleep. */
-export const beds = (town: Town) => Math.min(FULL, town.places.reduce((n, p) => n + (PLANS[p.kind].beds ?? 0) * standing(p), 1));
+/** Where one more may sleep: under a roof, or round the fire. */
+export const beds = (town: Town) => Math.min(FULL, town.places.reduce((n, p) => n + (PLANS[p.kind].beds ?? 0) * standing(p), FIRESIDE));
 export const freeLots = (town: Town) => LOTS.map((_, i) => i).filter(i => !placeAt(town, i));
+const ONLY = (Object.keys(MOST) as Kind[]).filter(kind => MOST[kind] === 1);
 /** Everywhere a plan can go: the free lots, and any of its kind that can still be raised. */
 export function lotsFor(town: Town, kind: Kind): number[] {
   if (kind === 'tower') return placeAt(town, BELL) ? [] : [BELL];
   const same = town.places.filter(p => p.kind === kind);
-  return [...(same.length < (MOST[kind] ?? LOTS.length) ? freeLots(town) : []), ...(RAISES.includes(kind) ? same.filter(p => p.done && p.level < TALLEST).map(p => p.lot) : [])];
+  // Homes leave a lot for everything the town can have only one of, or a full town could never get its guild hall.
+  const kept = kind === 'cottage' ? ONLY.filter(k => !town.places.some(p => p.kind === k)).length : 0;
+  return [...(same.length < (MOST[kind] ?? LOTS.length) && freeLots(town).length > kept ? freeLots(town) : []), ...(RAISES.includes(kind) ? same.filter(p => p.done && p.level < TALLEST).map(p => p.lot) : [])];
 }
 
 /** Whether the bell is heard here: one circle out for each step it has been raised, and next door to any chime. Work out of earshot starts late and gets half as much done. */
-export const hears = (town: Town, lot: number) => lot === BELL || LOTS[lot].ring <= town.bell + +town.relics.includes('root') || NEIGHBOURS[lot].some(n => { const next = placeAt(town, n); return next?.kind === 'chime' && next.done; });
+export const hears = (town: Town, lot: number) => lot === BELL || !!wildGood(lot) || LOTS[lot].ring <= town.bell + +town.relics.includes('root') || NEIGHBOURS[lot].some(n => { const next = placeAt(town, n); return next?.kind === 'chime' && next.done; });
 /** Everyone who is not out on a trip. */
 export const home = (town: Town) => town.folk.filter(p => !p.away);
 
 /* ---------- Who lines up ---------- */
 /** What someone brings to a shift: whatever they work at just now. With nothing else to do they help to build. */
-export const tradeOf = (town: Town, person: Person): Trade => { const place = placeAt(town, person.at); return (!person.builds && place && PLANS[place.kind].makes) || 'build'; };
+export const tradeOf = (town: Town, person: Person): Trade => { const place = placeAt(town, person.at); return person.builds ? 'build' : (place ? PLANS[place.kind].makes : wildGood(person.at)) ?? 'build'; };
 /** How much of it, set beside anyone else in the same trade. */
 export function strengthOf(town: Town, person: Person): number {
   const trade = tradeOf(town, person), place = placeAt(town, person.at), relic = trade === 'wood' ? 'whisper' : trade === 'food' ? 'moon' : trade === 'stone' ? 'works' : null;
   const fed = trade === 'food' && place && NEIGHBOURS[place.lot].some(n => { const next = placeAt(town, n); return next?.done && next.kind === 'kitchen'; });
   return gift(town, person, trade) * (person.at < 0 || hears(town, person.at) ? 1 : FAR) * (person.hungry ? HUNGRY : 1) * (fed ? KITCHEN : 1) * (1 + BETTER * (+!!(relic && town.relics.includes(relic)) + town.found.filter(id => FINDS[id].helps === trade).length));
 }
-/** The town takes turns: every other villager lines up while the rest are at work. Whoever keeps a house stays there. */
-export const crewOf = (town: Town, no: number) => { const line = home(town).filter(p => !keeps(town, p)), mine = line.filter(p => p.id % 2 === no % 2); return (mine.length ? mine : line).map(p => p.id); };
+/** Everyone who can stand in line. Whoever keeps a house stays there. */
+const handsOf = (town: Town) => home(town).filter(p => !keeps(town, p));
+/** A handful of people all line up together. Once there are more they take turns: every other villager lines up while the rest are at work. */
+export const crewOf = (town: Town, no: number) => { const line = handsOf(town), mine = line.length > FEW ? line.filter(p => p.id % 2 === no % 2) : line; return (mine.length ? mine : line).map(p => p.id); };
 /** What the line loads the cards with: how many of them in ten carry each trade, and how much one card of it holds. */
 export interface Load { trade: Mark; share: number; n: number; /** How many of its cards in ten are master cards. */ feats?: number }
 export function loadsOf(town: Town, crew: number[]): Load[] {
-  const folk = crew.map(id => town.folk[id]);
+  const folk = crew.map(id => town.folk[id]), hands = handsOf(town).length;
   return TRADES.flatMap(trade => {
     const those = folk.filter(person => tradeOf(town, person) === trade);
     const masters = those.filter(person => skillOf(person, trade) >= MASTER).length + (trade === 'build' ? 0 : town.places.filter(p => PLANS[p.kind].makes === trade && standing(p) > 1).length);
-    return those.length ? [{ trade, feats: Math.min(FEAT_MOST, FEAT_EACH * masters), share: those.length / folk.length, n: LOAD[trade] * folk.length * those.reduce((sum, person) => sum + strengthOf(town, person), 0) / those.length }] : [];
+    return those.length ? [{ trade, feats: Math.min(FEAT_MOST, FEAT_EACH * masters), share: those.length / folk.length, n: LOAD * hands * those.reduce((sum, person) => sum + strengthOf(town, person), 0) / those.length }] : [];
   });
 }
 /** Stock cards this shift comes with. */
-export const pullsOf = (town: Town, no: number) => PULLS + +town.found.includes('rope') + +town.relics.includes('hill') + (no % SHIFTS === SHIFTS - 1 ? stands(town, 'lanterns').length : 0) + +(no % SHIFTS < keptBy(town, 'clinic'));
+export const pullsOf = (town: Town, no: number) => Math.min(PULLS, town.folk.length) + +town.found.includes('rope') + +town.relics.includes('hill') + (no % SHIFTS === SHIFTS - 1 ? stands(town, 'lanterns').length : 0) + +(no % SHIFTS < keptBy(town, 'clinic'));
 
 /* ---------- Who does what ---------- */
 /** How many mornings the food will last. */
 const larder = (town: Town) => town.store.food / Math.max(1, town.folk.length * SUPPER);
 /** Fills the houses, the building sites and the workplaces. People stay where they are if they are still needed there; at dawn, whoever is not yet doing what they love may move on. */
 export function assign(town: Town, dawn = false) {
+  if (young(town)) { camp(town); return; }
   const work = sites(town), houses = town.places.filter(p => p.done && isHouse(p.kind)), all = Math.max(2, home(town).length - houses.length);
   let builders = work.length ? Math.min(all, Math.max(2, Math.round(all * CREW))) : 0;
   const posts: { lot: number; builds: boolean }[] = [], kept = houses.slice(0, Math.max(0, home(town).length - 2)).map(p => ({ lot: p.lot, builds: false }));
   // Close sites first, as the bell is heard there soonest; the tower takes the largest crew.
   const order = [...work].sort((a, b) => ringOf(a.lot) - ringOf(b.lot));
   for (let round = 0; builders > 0 && round < 8; round++) for (const site of order) if (builders > 0 && round < (site.kind === 'tower' ? 8 : 4)) { posts.push({ lot: site.lot, builds: true }); builders--; }
-  const need = (good: Good) => (good === 'food' ? (larder(town) < 2 ? 3 - larder(town) : 0.3) : 1 - town.store[good] / Math.max(20, work.reduce((n, s) => n + s.need[good] - s[good], 0) + 24));
+  const need = (good: Good) => (good === 'food' ? (larder(town) < 2 ? 3 - larder(town) : 0.3) : 1 - town.store[good] / Math.max(120, work.reduce((n, s) => n + s.need[good] - s[good], 0) + 144));
   const shops = town.places.filter(p => PLANS[p.kind].makes && town.store[PLANS[p.kind].makes!] < holds(town)).flatMap(p => Array.from({ length: PLANS[p.kind].jobs * standing(p) }, (_, i) => ({ lot: p.lot, score: need(PLANS[p.kind].makes!) - i * 0.18 - ringOf(p.lot) * 0.12 })));
+  // Until there is a place for a trade, one person goes out and gathers by hand.
+  for (const good of GOODS) if (town.store[good] < holds(town) && !town.places.some(p => PLANS[p.kind].makes === good && standing(p) > 0)) shops.push({ lot: LAND[good], score: need(good) - 0.12 });
   for (const { lot } of shops.sort((a, b) => b.score - a.score)) posts.push({ lot, builds: false });
   // Whoever is still free lends a hand on the sites.
   for (let round = 0; order.length && posts.length < all && round < 12; round++) for (const site of order) if (round < (site.kind === 'tower' ? 12 : 3)) posts.push({ lot: site.lot, builds: true });
@@ -148,10 +164,17 @@ export function assign(town: Town, dawn = false) {
   for (const person of loose) { person.at = -1; person.builds = false; person.step = 0; }
 }
 const ringOf = (lot: number) => (lot === BELL ? 0 : LOTS[lot].ring);
+/** In the opening everyone does what they know: they gather by hand, or see to the first roof, and fetch wood while there is none to build. */
+function camp(town: Town) {
+  const site = sites(town)[0];
+  town.folk = town.folk.map(person => { const { love } = person, good = GOODS.find(g => g === love), builds = !good && !!site; return { ...person, at: good ? LAND[good] : site ? site.lot : LAND.wood, builds, step: 0 }; });
+}
 
 /* ---------- Plans ---------- */
 /** The three plans on offer lean toward what the town is short of. */
 function offer(town: Town, keep: Kind[]): Kind[] {
+  // The first five want one thing: a roof.
+  if (young(town)) return town.places.length ? [] : ['cottage'];
   const has = (kind: Kind) => levels(town, kind), all = town.folk.length, free = freeLots(town).length > 0, most = free ? 3 : 2;
   const open = wanted(town), busy = town.places.some(p => !p.done && isHouse(p.kind)), house = (kind: House) => (open.includes(kind) ? 2.1 - has(kind) * 9 - +busy * 0.8 - open.indexOf(kind) * 0.06 : -9);
   const gardens = has('garden'), room = has('cottage') * PLANS.cottage.beds! + 1 - all;
@@ -177,9 +200,13 @@ function offer(town: Town, keep: Kind[]): Kind[] {
 /** A new kind of building goes straight onto the table, in place of the plan that has waited longest. */
 export function offerAgain(town: Town, kind: Kind) { const keep = town.offer.filter(k => k !== kind && k !== 'tower').slice(-1), tower = town.offer.filter(k => k === 'tower'); if (lotsFor(town, kind).length) town.offer = offer(town, [kind, ...keep, ...tower]); }
 export const canBegin = (town: Town, kind: Kind, lot: number) => sites(town).length < SITES && town.offer.includes(kind) && lotsFor(town, kind).includes(lot);
+const HEARTHSIDE = 4;
 /** Where the town itself would put it: work close to the bell, homes and lamps further out, help beside what it helps. */
 export function bestLot(town: Town, kind: Kind): number {
-  const lots = lotsFor(town, kind), free = lots.filter(lot => lot !== BELL && !placeAt(town, lot));
+  const lots = lotsFor(town, kind);
+  // The first roof goes up close to the fire.
+  if (!town.places.length && lots.includes(HEARTHSIDE)) return HEARTHSIDE;
+  const free = lots.filter(lot => lot !== BELL && !placeAt(town, lot));
   if (!free.length) return lots.sort((a, b) => ringOf(a) - ringOf(b))[0] ?? -1;
   const near = (lot: number, test: (p: Place) => boolean) => NEIGHBOURS[lot].filter(n => { const p = placeAt(town, n); return p && test(p); }).length;
   const score = (lot: number) => {
@@ -192,7 +219,7 @@ export function bestLot(town: Town, kind: Kind): number {
   };
   return free.sort((a, b) => score(b) - score(a))[0];
 }
-export const copy = (town: Town): Town => ({ ...town, store: { ...town.store }, folk: town.folk.map(p => ({ ...p })), places: town.places.map(p => ({ ...p })), offer: [...town.offer], found: [...town.found], today: { ...town.today, made: { ...town.today.made }, built: [...town.today.built] }, total: { ...town.total } });
+export const copy = (town: Town): Town => ({ ...town, store: { ...town.store }, folk: town.folk.map(p => ({ ...p })), places: town.places.map(p => ({ ...p })), offer: [...town.offer], found: [...town.found], road: [...town.road], paces: [...town.paces], today: { ...town.today, made: { ...town.today.made }, built: [...town.today.built] }, total: { ...town.total } });
 const start = (town: Town, kind: Kind, lot: number) => {
   const old = placeAt(town, lot), site: Place = { lot, kind, level: (old?.level ?? 0) + 1, wood: 0, stone: 0, work: 0, need: costOf(town, kind), done: false };
   town.places = [...town.places.filter(p => p !== old), site];
@@ -228,19 +255,21 @@ export function labour(old: Town, was: Rung): { town: Town; rung: Rung; ring: Ri
   for (const good of GOODS) {
     if (!rung.left[good]) continue;
     const those = crew.filter(p => tradeOf(town, p) === good), hands = those.length ? those : crew.slice(0, 2);
+    // Whoever is at something else by now goes out and gathers it by hand, if that is still how it is done.
+    const wild = !town.places.some(p => PLANS[p.kind].makes === good), at = (p: Person) => (wild ? LAND[good] : p.at);
     hands.forEach(p => busy.add(p.id));
     // They take turns to carry, and whoever is not carrying is at work.
     const carry = hands.filter((_, k) => last || (k + rung.steps) % 2 === 0);
-    if (!carry.length || due(good) <= 0) { hands.forEach(p => out.acts.push({ who: p.id, deed: 'work', lot: p.at, good })); continue; }
+    if (!carry.length || due(good) <= 0) { hands.forEach(p => out.acts.push({ who: p.id, deed: 'work', lot: at(p), good })); continue; }
     let much = due(good);
     rung.left[good] -= much;
     hands.forEach(p => {
       const k = carry.indexOf(p), n = k < 0 ? 0 : Math.floor(much / (carry.length - k));
-      if (n <= 0) { out.acts.push({ who: p.id, deed: 'work', lot: p.at, good }); return; }
+      if (n <= 0) { out.acts.push({ who: p.id, deed: 'work', lot: at(p), good }); return; }
       much -= n;
       const fits = Math.min(n, Math.max(0, holds(town) - town.store[good]));
       town.store[good] += fits; town.today.made[good] += fits; town.total.made += fits; if (fits < n) out.full = true;
-      out.acts.push({ who: p.id, deed: 'haul', lot: p.at, good, n });
+      out.acts.push({ who: p.id, deed: 'haul', lot: at(p), good, n });
     });
   }
   /* Building: this shift's share, and some of what was put by while there was nothing to build. */
@@ -264,7 +293,7 @@ export function labour(old: Town, was: Rung): { town: Town; rung: Rung; ring: Ri
   if (out.opened.length || out.grew) town.offer = offer(town, town.offer);
   if (out.opened.length || out.full) assign(town);
   // Left to themselves, people pick a plan and get on with it.
-  if (!sites(town).length && ++town.waited > PATIENCE && town.offer.length) {
+  if (!sites(town).length && ++town.waited > PATIENCE * (young(town) ? 3 : 1) && town.offer.length) {
     const kind = town.offer[0], lot = bestLot(town, kind);
     if (lot >= 0) { start(town, kind, lot); out.began.push(lot); }
   }
@@ -299,6 +328,7 @@ function finish(town: Town, place: Place, out: Ring) {
   place.done = true;
   town.today.built.push(place.kind); out.opened.push(place.lot);
   out.say = planOf(town, place.kind).name;
+  founding(town);
   if (place.kind !== 'tower') return;
   // The tower becomes part of the bell, so the green is free for the next one.
   town.bell++; town.places = town.places.filter(p => p !== place);
@@ -313,7 +343,7 @@ function supper(town: Town, out: Ring) {
   town.store.food -= fed * SUPPER; town.today.ate = fed * SUPPER; town.today.short = town.folk.length - fed;
 }
 /** Travellers who heard the bell last night come up the road, if there are beds and enough to eat. */
-export const comers = (town: Town) => Math.max(0, Math.min(+(morale(town) >= GLAD) + COMERS[1 + (town.today.best >= 4 ? 1 : 0) + (town.today.best >= 9 ? 1 : 0) + (town.today.best >= 16 ? 1 : 0)], beds(town) - town.folk.length, town.today.short ? 0 : Math.max(1, Math.floor(town.store.food / SUPPER))));
+export const comers = (town: Town) => (young(town) ? 0 : Math.max(0, Math.min(+(morale(town) >= GLAD) + COMERS[1 + (town.today.best >= 4 ? 1 : 0) + (town.today.best >= 9 ? 1 : 0) + (town.today.best >= 16 ? 1 : 0)], beds(town) - town.folk.length, town.today.short ? 0 : Math.max(1, Math.floor(town.store.food / SUPPER)))));
 function morning(town: Town, out: Ring) {
   const come = comers(town), { short } = town.today;
   town.night = false; town.day++; town.minute = DAWN;
@@ -329,21 +359,41 @@ function forge(town: Town): Prize | undefined {
   if (!stands(town, 'smithy').length) return;
   const cap = 1 + town.bell, who = home(town).filter(p => (p.level > 1 || p.xp > 0) && Math.min(p.gear.arm, p.gear.coat) < cap).sort((a, b) => a.gear.arm + a.gear.coat - b.gear.arm - b.gear.coat || b.level - a.level)[0];
   if (!who) return;
-  const slot = who.gear.arm <= who.gear.coat ? 'arm' as const : 'coat' as const, tier = who.gear[slot] + 1, price = 6 + tier * 4;
+  const slot = who.gear.arm <= who.gear.coat ? 'arm' as const : 'coat' as const, tier = who.gear[slot] + 1, price = (6 + tier * 4) * 6;
   if (town.store.wood < price || town.store.stone < price) return;
   town.store.wood -= price; town.store.stone -= price; who.gear = { ...who.gear, [slot]: tier };
   return { who: who.id, slot, tier, charm: '' };
 }
 /** Someone new, whoever they are. Hero is a blade and Banks a shield; after that the callings take turns, more or less. */
-export const someone = (town: Town, id: number): Person => ({ id, name: NAMES[id % NAMES.length], cat: id < 2 ? id === 1 : roll(town) < 0.45, coat: id < 2 ? 0 : 1 + Math.floor(roll(town) * (COATS - 1)), at: -1, builds: false, step: 0, hungry: false, love: tasteOf(town.seed, id), sure: false, did: {}, wears: 0, pal: -1, calling: id < 4 ? CALLINGS[id] : CALLINGS[Math.floor(noise(town.seed ^ 0x2b5, id) * 4)], level: 1, xp: 0, gear: { arm: 0, coat: 0, charm: '' }, away: false, worn: false });
+export const someone = (town: Town, id: number): Person => ({ id, name: NAMES[id % NAMES.length], cat: id < 2 ? id === 1 : id < FEW ? noise(town.seed ^ 0x1a7, id) < 0.45 : roll(town) < 0.45, coat: id < 2 ? 0 : 1 + (id < FEW ? (id + Math.floor(noise(town.seed, 0x3f) * 6)) % (COATS - 1) : Math.floor(roll(town) * (COATS - 1))), at: -1, builds: false, step: 0, hungry: false, love: tasteOf(town.seed, id), sure: false, did: {}, wears: 0, pal: -1, calling: id < 4 ? CALLINGS[id] : CALLINGS[Math.floor(noise(town.seed ^ 0x2b5, id) * 4)], level: 1, xp: 0, gear: { arm: 0, coat: 0, charm: '' }, away: false, worn: false });
 
-export function newTown(seed: number): Town {
-  const town: Town = { seed, rolls: 0, day: 1, minute: DAWN, night: false, store: { food: 10, wood: 20, stone: 0 }, folk: [], places: [], bell: 1, offer: [], waited: 0, found: [], banked: 0, today: day(), total: { cards: 0, best: 0, made: 0 }, sung: 0, trips: 0, cleared: {}, relics: [] };
-  for (let i = 0; i < 5; i++) town.folk.push(someone(town, i));
-  // One roof and one garden were here before the bell.
-  for (const [lot, kind] of [[5, 'cottage'], [1, 'garden']] as const) { const { wood, stone, work } = PLANS[kind], need = { wood, stone, work }; town.places.push({ lot, kind, level: 1, ...need, need, done: true }); }
-  town.offer = ['woodlot', 'cottage', 'garden'];
+/** Whoever has a place in the corner beside the plans: the next few on the road. */
+export const abroad = (town: Town): number[] => town.road.slice(0, Math.max(0, 3 - town.offer.length));
+/** One of those on the road comes in to stay, with their supper under their arm. */
+export function join(town: Town, who: number) {
+  town.folk.push({ ...someone(town, who), id: town.folk.length });
+  town.road = town.road.filter(n => n !== who); town.calls = Math.min(town.road.length, Math.max(0, town.calls - 1)); town.store.food += SUPPER;
+  if (!young(town)) town.offer = offer(town, [...FIRST_PLANS]);
+  founding(town);
   assign(town);
+}
+/** The opening is over once all five are here and have a roof. */
+function founding(town: Town) { if (!town.begun && !young(town) && stands(town, 'cottage').length) town.begun = town.day; }
+
+/** Where every game starts: Hero, a fire and a bell on a post. */
+export function newTown(seed: number): Town {
+  const town: Town = { seed, rolls: 0, day: 1, minute: DAWN, night: false, store: { food: SUPPER, wood: 0, stone: 0 }, folk: [], places: [], bell: 1, offer: [], waited: 0, found: [], banked: 0, today: day(), total: { cards: 0, best: 0, made: 0 }, sung: 0, road: [...ROAD_FOLK], calls: 0, paces: [], begun: 0, trips: 0, cleared: {}, relics: [] };
+  town.folk.push(someone(town, 0));
+  town.offer = offer(town, []);
+  assign(town);
+  return town;
+}
+/** The same town once its opening is over: five people and their first roof. */
+export function founded(seed: number): Town {
+  const town = newTown(seed), { wood, stone, work } = PLANS.cottage, need = { wood, stone, work };
+  for (const who of ROAD_FOLK) join(town, who);
+  town.places.push({ lot: HEARTHSIDE, kind: 'cottage', level: 1, ...need, need, done: true });
+  founding(town); assign(town);
   return town;
 }
 export const goodsIn = (town: Town) => GOODS.reduce((n, good) => n + town.store[good], 0);

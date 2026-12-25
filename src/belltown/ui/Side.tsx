@@ -2,9 +2,9 @@
 import type { CSSProperties, PointerEvent } from 'react';
 import { rankLabel } from '../../furrow/rules/data';
 import { Face as Rank } from '../../furrow/ui/Tray';
-import { SITES, TOWER_AT, type Kind } from '../rules/data';
+import { LOAD, SITES, TOWER_AT, type Kind, type Trade } from '../rules/data';
 import type { Game, Shift } from '../rules/game';
-import { MARKS, costOf, planOf, sites, type Town } from '../rules/town';
+import { MARKS, abroad, costOf, planOf, sites, someone, type Town } from '../rules/town';
 import { artOf, knows, reach } from '../rules/trip';
 import { FILLS, ROLES } from '../rules/wilds';
 import { Count, Glyph, GoodArt, PlanArt, TRADE_NAMES, TradeArt } from './bits';
@@ -53,8 +53,19 @@ function Dream({ town }: { town: Town }) {
     <small>{lacks.map(good => <i key={good}><GoodArt good={good} />{need[good] - tower[good]}</i>)}</small></span></li>;
 }
 
-export function Plans({ town, onDown, onKey }: { town: Town; onDown: (event: PointerEvent, kind: Kind) => void; onKey: (kind: Kind) => void }) {
-  const busy = sites(town).length >= SITES;
+/** What someone does with their days. */
+export const DOES: Record<Trade, string> = { food: 'gathers food', wood: 'cuts wood', stone: 'breaks stone', build: 'builds' };
+/** Someone on the road, in the opening. Once the bell has brought them they can be taken in like a plan: every card holds one more for each. */
+function Comer({ town, who, onDown, onKey }: { town: Town; who: number; onDown: (event: PointerEvent, who: number) => void; onKey: (who: number) => void }) {
+  const person = someone({ ...town }, who), trade = person.love as Trade, here = town.calls > 0;
+  return <li><button type="button" className={`bt-plan bt-comer${here ? ' is-here' : ''}`} disabled={!here} title={here ? `${person.name} ${DOES[trade]}. Every card holds ${LOAD} more` : `${person.name} is on the road, and comes when the bell rings`} aria-label={`${person.name}, who ${DOES[trade]}. ${here ? `Every card holds ${LOAD} more` : 'Still on the road'}`}
+    onPointerDown={event => onDown(event, who)} onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); onKey(who); } }}>
+    <Face person={person} /><span><b>{person.name}</b><small>{here ? <><i><TradeArt trade={trade} /></i><i>+{LOAD}</i></> : <><i><TradeArt trade={trade} /></i><i><Glyph name="bell" /></i></>}</small></span>
+  </button></li>;
+}
+
+export function Plans({ town, onDown, onKey, onComer, onTake }: { town: Town; onDown: (event: PointerEvent, kind: Kind) => void; onKey: (kind: Kind) => void; onComer: (event: PointerEvent, who: number) => void; onTake: (who: number) => void }) {
+  const busy = sites(town).length >= SITES, road = abroad(town);
   return <ul className={`bt-plans${busy ? ' is-busy' : ''}`} aria-label="Plans">{town.offer.map(kind => {
     const plan = planOf(town, kind), cost = costOf(town, kind);
     return <li key={kind}><button type="button" className="bt-plan" disabled={busy} title={busy ? 'Three sites are open. One must finish first' : plan.tells} aria-label={`${plan.name}. ${plan.tells}. ${cost.wood} wood${cost.stone ? `, ${cost.stone} stone` : ''}`}
@@ -62,5 +73,5 @@ export function Plans({ town, onDown, onKey }: { town: Town; onDown: (event: Poi
       <PlanArt kind={kind === 'tower' && town.bell > 1 ? 'great' : kind} />
       <span><b>{plan.name}</b><small><i><GoodArt good="wood" />{cost.wood}</i>{cost.stone > 0 && <i><GoodArt good="stone" />{cost.stone}</i>}</small></span>
     </button></li>;
-  })}{town.offer.length < 3 && <Dream town={town} />}</ul>;
+  })}{road.map(who => <Comer key={who} town={town} who={who} onDown={onComer} onKey={onTake} />)}{!road.length && town.offer.length < 3 && <Dream town={town} />}</ul>;
 }

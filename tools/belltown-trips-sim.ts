@@ -1,6 +1,6 @@
 // Sends bot parties beyond Belltown until all five places are cleared, to tune src/belltown/rules/wilds.ts.
 //   npx vite-node tools/belltown-trips-sim.ts [games] [novice|casual|planner] [log|quiet] [levels below a place the party still dares it, 2]
-import { build, choose, depart, draw, newGame, onward, play, plays, wild, work, type Game } from '../src/belltown/rules/game';
+import { build, choose, depart, draw, newGame, onward, play, plays, welcome, wild, work, type Game } from '../src/belltown/rules/game';
 import { bestLot, canBegin } from '../src/belltown/rules/town';
 import { canGo, leaning, levelOf, moving, rating, reachable, roomOf, volunteers } from '../src/belltown/rules/trip';
 import { PLACES, WILDS, type PlaceId } from '../src/belltown/rules/wilds';
@@ -15,6 +15,7 @@ for (let g = 0; g < GAMES; g++) {
   let game = newGame(500 + (g + Number(process.env.FROM ?? 0)) * 7919), at: Row | null = null, tried = new Set<string>(), away = 0, last = '';
   while (game.town.day <= DAYS && game.town.relics.length < PLACES.length) {
     const was = game;
+    if (game.town.calls) { game = welcome(game, game.town.road[0]); continue; }
     if (!game.town.places.some(p => !p.done)) for (const kind of game.town.offer) { const lot = bestLot(game.town, kind); if (canBegin(game.town, kind, lot)) { game = build(game, kind, lot); break; } }
     if (!game.trip && !game.shift.party && game.town.folk.length > 7) {
       const who = volunteers(game.town), mean = who.reduce((n, id) => n + rating(game.town.folk[id]), 0) / who.length, next = PLACES.find(p => !game.town.relics.includes(p));

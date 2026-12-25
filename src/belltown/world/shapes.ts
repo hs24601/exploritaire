@@ -165,6 +165,16 @@ export function storeShapes() {
   const food = Array.from({ length: 9 }, (_, i) => { const x = 0.78 + (i % 3) * 0.33, z = -0.35 + Math.floor(i / 3) * 0.36; return join([rod(0.16, 0.12, 0.18, '#c79a52', { move: [x, 0.21, z] }, 10), ...Array.from({ length: 5 }, (_, k) => ball(0.06, r.pick(['#e58a2e', '#d23b55', '#8e4fa0', '#7fa03c', '#e8cf94']), { move: [x + Math.cos(k * 1.3) * 0.07, 0.32, z + Math.sin(k * 1.3) * 0.07] }, 1))]); });
   return { base, wood, stone: stones, food };
 }
+/** What Hero lives in until there is a roof: a sheet over a pole, a bedroll, a pack. */
+export const tentShape = () => join([...[-1, 1].map(s => box(1.5, 0.03, 1.16, s < 0 ? '#e9dcbd' : '#d98a4a', { turn: [s * 0.92, 0, 0], move: [0, 0.46, s * 0.35] })), ...[-0.78, 0.78].flatMap(x => [-1, 1].map(s => rod(0.028, 0.034, 1.12, OAK, { turn: [s * -0.66, 0, 0], move: [x, 0.45, s * 0.31] }, 6))), rod(0.026, 0.026, 1.8, DARK, { turn: [0, 0, Math.PI / 2], move: [0, 0.9, 0] }, 6),
+  rod(0.13, 0.13, 0.5, '#6c8296', { turn: [Math.PI / 2, 0, 0], move: [0.72, 0.13, 0] }, 9), box(0.26, 0.3, 0.2, '#8a5a34', { move: [1.12, 0.15, 0.36] }), box(0.28, 0.08, 0.22, '#b5533a', { move: [1.12, 0.32, 0.36] })]);
+/** What lies about to be gathered by hand: berry bushes, a tree the wind brought down, a heap of boulders. */
+export function wildShape(good: 'food' | 'wood' | 'stone') {
+  const r = stream(good === 'food' ? 411 : good === 'wood' ? 412 : 413);
+  if (good === 'food') return join([[-0.5, 0.1, 0.42], [0.35, -0.3, 0.46], [0.5, 0.42, 0.34], [-0.2, -0.55, 0.3]].flatMap(([x, z, s]) => [ball(s, r.pick(['#5d8a3c', '#6c9a45', '#527d38']), { move: [x, s * 0.7, z], scale: [1, 0.86, 1] }, 1), ...Array.from({ length: 9 }, () => { const a = r.between(0, 6.28), up = r.between(0.25, 1.05); return ball(0.055, r.pick(['#d23b55', '#b52a4a', '#8e4fa0']), { move: [x + Math.cos(a) * s * Math.cos(up) * 0.98, s * 0.7 + Math.sin(up) * s * 0.84, z + Math.sin(a) * s * Math.cos(up) * 0.98] }, 1); })]));
+  if (good === 'wood') return join([...log(0, 0.24, 0, 2.3, 0.23, 0.35), ...log(-0.45, 0.13, 0.62, 0.9, 0.12, -0.2), ...log(-0.35, 0.13, 0.9, 0.9, 0.12, -0.12), ...log(-0.4, 0.33, 0.76, 0.9, 0.11, -0.16), rod(0.2, 0.27, 0.34, '#7d5230', { move: [1.15, 0.17, 0.62] }, 9), rod(0.19, 0.19, 0.015, '#dcb27a', { move: [1.15, 0.345, 0.62] }, 9), ...[[-0.7, 0.5, 0.75, -0.6], [0.1, 0.55, 0.8, 0.5], [0.6, 0.48, 0.6, -0.4]].map(([x, y, long, lean]) => rod(0.03, 0.07, long, '#7d5230', { turn: [0.3, 0, lean], move: [x, y, -x * 0.35] }, 6))]);
+  return join([[0, 0, 0.52], [0.62, 0.3, 0.36], [-0.58, 0.25, 0.4], [0.2, 0.62, 0.26], [-0.2, -0.5, 0.34]].map(([x, z, s]) => stone(r, [s * 1.15, s, s], 12).rotateY(r.next() * 6).translate(x, s * 0.42, z)));
+}
 /** Paving round the bell. */
 export function greenShape() {
   const r = stream(250), parts: Piece[] = [];

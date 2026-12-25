@@ -8,7 +8,7 @@ const executablePath = process.env.PW_CHROMIUM || (fs.existsSync('/opt/pw-browse
 const ALL = [[1280, 720], [1912, 914], [412, 915], [412, 640], [884, 1000], [884, 797]], SIZES = process.env.SIZES === 'none' ? [] : process.env.SIZES ? process.env.SIZES.split(',').map(size => size.split('x').map(Number)) : ALL;
 const problems = [];
 const expect = (ok, what) => { if (!ok) problems.push(what); console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); };
-const PARTS = '.fw-day, .fw-purse, .fw-tool, .fw-slate, .fw-say, .fw-column, .fw-streak, .fw-now, .fw-stock, .fw-seat, .bt-hand, .bt-plan, .bt-dream, .bt-road, .bt-way, .bt-trick, .bt-over > div, .bt-holding .bt-hp';
+const PARTS = '.fw-day, .fw-purse, .fw-tool, .fw-slate, .fw-say, .fw-column, .fw-streak, .fw-now, .fw-stock, .fw-seat, .bt-hand, .bt-plan, .bt-dream, .bt-slate, .bt-road, .bt-way, .bt-trick, .bt-over > div, .bt-holding .bt-hp';
 
 (async () => {
   fs.mkdirSync(OUT, { recursive: true });
@@ -19,6 +19,8 @@ const PARTS = '.fw-day, .fw-purse, .fw-tool, .fw-slate, .fw-say, .fw-column, .fw
     page.on('console', message => { if (message.type() === 'error' && !/Failed to load resource|GPU stall/.test(message.text())) problems.push(`${query}: ${message.text()}`); });
     // Drawn one frame at a time here; without a graphics card it could not keep up on its own.
     await page.goto(`${BASE}/belltown.html?${query}&hold&fx=low`, { waitUntil: 'load' });
+    // A line that slides in is measured where it comes to rest.
+    await page.addStyleTag({ content: '@keyframes fw-sign { from, to { transform: none; opacity: 1; } }' });
     await page.waitForFunction(() => window.__town && [...document.images].every(img => img.complete && img.naturalWidth), null, { timeout: 60000 });
     return page;
   };
@@ -39,6 +41,7 @@ const PARTS = '.fw-day, .fw-purse, .fw-tool, .fw-slate, .fw-say, .fw-column, .fw
   const where = (page, lot) => page.evaluate(lot => window.__town.where(lot), lot);
   const sitesOf = async page => (await state(page)).town.places.filter(p => !p.done).map(p => p.lot);
 
+  const play = (page, code) => page.evaluate(code => Promise.all([import('/src/belltown/rules/game.ts'), import('/src/belltown/rules/town.ts')]).then(([G, T]) => window.__belltown.act(g => new Function('g', 'G', 'T', code)(g, G, T))), code);
   /** A seasoned town with everything to pick from, and its party lined up in front of what is in a room. */
   const road = (page, place, rooms, rounds = '') => page.evaluate(async ([place, path, rounds]) => {
     const [G, T, W] = await Promise.all(['game', 'trip', 'wilds'].map(name => import(`/src/belltown/rules/${name}.ts`))), charms = Object.keys(W.CHARMS);
@@ -61,6 +64,11 @@ const PARTS = '.fw-day, .fw-purse, .fw-tool, .fw-slate, .fw-say, .fw-column, .fw
     expect(spots.every(([x, y]) => x > 4 && x < size[0] - 4 && y > 60 && y < foot), `${tag}: every free lot is in view while a plan is in hand`);
     await audit(first, `${tag}-planning`, '.f3-view', '.bt-told, .bt-tip');
     await first.mouse.up();
+    // The opening: the bell has brought two, one has joined, and all five have a roof.
+    await play(first, "let n = { ...g, town: { ...g.town, places: [], offer: ['cottage'] } }; n = G.ringOut(G.build({ ...n, shift: { ...n.shift, heard: true } }, 'cottage', 4)); return n;"); await audit(first, `${tag}-called`);
+    await play(first, 'return G.welcome(g, 4);'); await audit(first, `${tag}-joined`);
+    await play(first, "while (!g.town.begun) { while (g.town.calls) g = G.welcome(g, g.town.road[0]); for (let i = 0; i < 9; i++) g = G.play({ ...g, seats: [0, g.seats[1]] }, i % 7, 0); g = G.settle(G.ringOut(g)); } return { ...g, town: { ...g.town, paces: [1, 2, 3, 5, 5].map((hands, i) => ({ hands, got: 180 * (i + 1) })) } };");
+    await first.waitForSelector('.bt-begun', { timeout: 9000 }); await audit(first, `${tag}-begun`); await first.keyboard.press('Escape');
     await audit(night, `${tag}-night`);
     await audit(tower, `${tag}-tower`);
     // The widest numbers and longest words the head and the tray have to hold.
@@ -93,7 +101,26 @@ const PARTS = '.fw-day, .fw-purse, .fw-tool, .fw-slate, .fw-say, .fw-column, .fw
   }));
 
   if (process.env.INPUT !== 'none') {
-    const page = await open('seed=42', ALL[0]);
+    // The opening, by hand: a traveller waits for the bell, then is dragged, tapped or called in with a key.
+    const camp = await open('seed=42', ALL[0]), here = async () => (await state(camp)).town.folk.length;
+    expect(await here() === 1 && await camp.locator('.bt-comer:disabled').count() === 2, 'Hero starts alone, and nobody can join before the bell');
+    await camp.keyboard.press('q'); expect((await sitesOf(camp)).length === 1, 'a key marks out the first roof');
+    await play(camp, 'return G.ringOut({ ...g, shift: { ...g.shift, heard: true } });'); await camp.waitForTimeout(80);
+    const held = await camp.evaluate(() => window.__belltown.live().shift.loads[0].n);
+    await drag(camp, camp.locator('.bt-comer').nth(1), [640, 300]); expect(await here() === 2 && (await state(camp)).town.folk[1].name === 'Fern', 'someone dragged onto the town joins');
+    expect((await state(camp)).shift.loads.some(l => l.n > held + 0.9), 'and every card holds more at once');
+    await camp.keyboard.press('q'); expect(await here() === 3, 'a key takes in another'); await camp.keyboard.press('q'); expect(await here() === 3 && await camp.locator('.bt-comer:disabled').count() === 2, 'the rest wait for the next bell');
+    await play(camp, 'return G.ringOut(g);'); await camp.waitForTimeout(80); await camp.locator('.bt-comer').first().click(); expect(await here() === 4, 'a tap takes them in too'); await camp.close();
+    // A save from before the opening asks once.
+    const elder = await open('state=hamlet', ALL[0]), old = await elder.evaluate(() => { const g = JSON.parse(JSON.stringify(window.__belltown.live())); g.version = 6; for (const key of ['road', 'calls', 'paces', 'begun']) delete g.town[key]; return JSON.stringify(g); });
+    const back = async () => { await elder.evaluate(raw => localStorage.setItem('exploritaire.belltown.v1', raw), old); await elder.goto(`${BASE}/belltown.html?hold&fx=low`); await elder.waitForSelector('.bt-elder'); };
+    for (const size of ALL) { await elder.setViewportSize({ width: size[0], height: size[1] }); await back(); await audit(elder, `${size.join('x')}-elder`, '.bt-elder', '.bt-elder h2, .bt-elder p, .bt-elder .fw-button'); }
+    await elder.locator('.bt-elder .fw-button').last().click(); await elder.waitForTimeout(80); expect((await state(elder)).town.folk.length > 5 && await elder.locator('.bt-elder').count() === 0, 'an old town can be kept');
+    await elder.reload(); await elder.waitForFunction(() => window.__belltown); expect(await elder.locator('.bt-elder').count() === 0 && (await state(elder)).town.folk.length > 5, 'and is not asked about again');
+    await back(); await elder.locator('.bt-elder .fw-button').first().click(); await elder.waitForTimeout(80); expect((await state(elder)).town.folk.length === 1, 'or left for the new beginning'); await elder.close();
+
+    const page = await open('seed=42&state=crew', ALL[0]);
+    await play(page, "const town = { ...T.founded(42), store: { food: 100, wood: 100, stone: 0 } }; return G.newGame(42, town);"); await page.waitForTimeout(80);
     let move = await next(page);
     await drag(page, card(page, move.column), await middle(page.locator('.fw-seat').nth(move.seat)));
     expect((await state(page)).run === 1 && Object.values((await state(page)).shift.got).some(n => n > 0), 'a card dragged onto the foundation is played, and its token collected');
@@ -130,7 +157,7 @@ const PARTS = '.fw-day, .fw-purse, .fw-tool, .fw-slate, .fw-say, .fw-column, .fw
     await page.keyboard.press(String(move.column + 1));
     expect((await state(page)).run === 1, 'a number key plays that column');
     // A table with a long run in it, so Auto has something to play.
-    await page.evaluate(async () => { const G = await import('/src/belltown/rules/game.ts'), { plan } = await import('/src/furrow/rules/solver.ts'); for (let seed = 1; seed < 400; seed++) { let g = G.newGame(seed), n = 0; for (let m; (m = plan(g)) && n < 6; n++) g = G.play(g, m.column, m.seat); if (n > 5) { window.__belltown.act(() => G.newGame(seed)); return; } } });
+    await page.evaluate(async () => { const G = await import('/src/belltown/rules/game.ts'), { plan } = await import('/src/furrow/rules/solver.ts'), T = await import('/src/belltown/rules/town.ts'); for (let seed = 1; seed < 400; seed++) { let g = G.newGame(seed, T.founded(seed)), n = 0; for (let m; (m = plan(g)) && n < 6; n++) g = G.play(g, m.column, m.seat); if (n > 5) { window.__belltown.act(() => G.newGame(seed, T.founded(seed))); return; } } });
     const { cards } = (await state(page)).shift, minute = (await state(page)).turned;
     await page.keyboard.down('Control'); await page.waitForTimeout(2000); await page.keyboard.up('Control');
     const after = await state(page);

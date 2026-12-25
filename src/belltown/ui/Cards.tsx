@@ -21,9 +21,11 @@ export const useDeal = ({ seed, shift, run, table }: Deal): Deal => useMemo(() =
 /** What holds a column shut. */
 const Over = ({ hold }: { hold: Hold }) => (hold.by === 'stone' ? <Wall need={hold.need!} /> : hold.by === 'frost' ? <Frost /> : hold.by === 'root' ? <Roots /> : null);
 
+/** Changes whenever whoever is in line loads the cards anew. */
+const stampOf = ({ no, loads }: Game['shift']) => `${no}${loads.map(({ trade, share, n }) => `${trade}${share.toFixed(2)}${n.toFixed(1)}`).join('')}`;
 export const Columns = memo(({ table, deal, refs, onDown, onKey, onTurn }: {
   table: Table; deal: Deal; refs: (column: number, el: HTMLButtonElement | null) => void; onDown: (event: PointerEvent, column: number, rank: Rank, token: Token) => void; onKey: (column: number) => void; /** A card that lies face down is turned over. */ onTurn: (column: number) => void;
-}) => { const { shift } = deal, moon = shift.trick?.kind === 'dark', lights = flies(shift); return <div className={`fw-columns bt-columns${shift.left === 0 ? ' is-done' : ''}`}>
+}) => { const { shift } = deal, stamp = stampOf(shift), moon = shift.trick?.kind === 'dark', lights = flies(shift); return <div className={`fw-columns bt-columns${shift.left === 0 ? ' is-done' : ''}`}>
   {table.columns.map((cards, column) => { const hold = shift.holds?.[column], down = hold?.by === 'dark'; return <div key={column} className={`fw-column${hold && !down ? ' is-bound' : ''}`} style={{ '--c': column } as CSSProperties}>
     {hold && <Over hold={hold} />}{lights.includes(column) && <Fly />}
     {cards.map((card, row) => {
@@ -32,16 +34,16 @@ export const Columns = memo(({ table, deal, refs, onDown, onKey, onTurn }: {
       const mark = marked(shift, deal.seed ^ shift.no, card.id), buds = shift.buds?.[card.id] ?? 0, half = shift.halves?.includes(card.id);
       return <button key={card.id} type="button" title={!front ? undefined : hold ? TRICKS[hold.by].tells : mark ? TRICKS[mark].tells : token.feat ? `${featOf(token.trade).name}. ${featOf(token.trade).tells}` : undefined} className={`fw-card${front ? '' : ' is-covered'}${token.feat ? ' has-feat' : ''}${felled ? ' is-felled' : ''}${mark ? ` is-${mark}` : ''}${half ? ' is-half' : ''}${buds ? ` is-bud-${buds}` : ''}${front && !token.n ? ' is-spent' : ''}`} style={{ '--row': row } as CSSProperties} tabIndex={front ? 0 : -1} aria-hidden={!front}
         ref={front ? el => refs(column, el) : undefined} aria-label={`Column ${column + 1}, ${rankLabel(card.rank)}, ${token.n} ${TRADE_NAMES[token.trade]}${token.feat ? `. ${featOf(token.trade).name}` : ''}${mark ? `. ${TRICKS[mark].name}` : ''}${hold ? `. ${TRICKS[hold.by].name}${hold.need ? ` until a streak of ${hold.need}` : ''}` : ''}`} onPointerDown={event => { if (front) onDown(event, column, card.rank, token); }}
-        onKeyDown={event => { if (front && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); onKey(column); } }}>{mark === 'spore' ? <Face key={card.rank} rank={card.rank} /> : <Face rank={card.rank} />}{mark === 'split' ? <Goo /> : mark === 'spore' ? <Spores /> : null}<TokenMark key={shift.no} {...token} /></button>;
+        onKeyDown={event => { if (front && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); onKey(column); } }}>{mark === 'spore' ? <Face key={card.rank} rank={card.rank} /> : <Face rank={card.rank} />}{mark === 'split' ? <Goo /> : mark === 'spore' ? <Spores /> : null}<TokenMark key={stamp} {...token} /></button>;
     })}
   </div>; })}
 </div>; });
 
 /** The streak, how many times over it counts, and what lies ahead on it. */
-export function Rail({ run, eased, steps, party }: { run: number; eased: boolean; steps: number[]; party?: boolean }) {
+export function Rail({ run, eased, steps, party, calls }: { run: number; eased: boolean; steps: number[]; party?: boolean; /** In the opening, a good streak brings one more person with the bell. */ calls?: boolean }) {
   const power = powerOf(run, steps), now = TIMES[power], from = steps[power - 2] ?? 0, along = power > steps.length ? 1 : (power - 1 + (run - from) / (steps[power - 1] - from)) / steps.length;
   // On the road the second step breaks a foe, and the third brings the wild card.
-  const ahead = (i: number) => (party ? i === 1 ? <Glyph name="break" /> : i === 2 && !eased ? <Glyph name="wild" /> : null : i === 1 && !eased ? <Glyph name="wild" /> : i === 2 ? <Glyph name="plan" /> : null);
+  const ahead = (i: number) => (calls !== undefined ? i === 1 && calls ? <Glyph name="folk" /> : null : party ? i === 1 ? <Glyph name="break" /> : i === 2 && !eased ? <Glyph name="wild" /> : null : i === 1 && !eased ? <Glyph name="wild" /> : i === 2 ? <Glyph name="plan" /> : null);
   return <div className={`fw-streak bt-streak is-${power}`} role="img" aria-label={`Streak of ${run}. Every token counts ${now} times`}>
     <b key={run}>{run}</b>
     <div className="fw-rail"><i style={{ width: `${along * 100}%` }} />

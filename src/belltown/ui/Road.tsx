@@ -6,7 +6,7 @@ import { keptBy } from '../rules/folk';
 import { home, type Person, type Town } from '../rules/town';
 import { artOf, canGo, fit, gearName, knows, lengthOf, levelOf, partySize, rating, reachable, volunteers, type Tale, type Trip } from '../rules/trip';
 import { CHARMS, FOES, METALS, PAIR, PLACES, ROLES, ROOMS, WEAPONS, WILDS, type PlaceId, type RoomKind } from '../rules/wilds';
-import { Glyph, GoodArt, PlaceArt } from './bits';
+import { Glyph, GoodArt, PlaceArt, short } from './bits';
 import { Face } from './Folk';
 
 export const RoomArt = ({ room }: { room: RoomKind }) => <Glyph name={room === 'lost' ? 'folk' : room === 'boss' ? 'brute' : room} />;
@@ -64,7 +64,7 @@ export function Home({ tale, town, onClose }: { tale: Tale; town: Town; onClose:
     <h2>{won ? `${WILDS[place].name} is clear` : fell ? 'They ran for it' : `Home from ${WILDS[place].name}`}</h2>
     {relic && <p className="bt-relic"><Icon name="star" /><span><b>{WILDS[place].relic}</b> {WILDS[place].gives}</span></p>}
     <ul className="bt-back-home">{tale.party.map(id => <li key={id}><Face person={town.folk[id]} /><b>{top.has(id) ? `Lv ${top.get(id)!.level}` : town.folk[id].name}</b></li>)}</ul>
-    <ul className="fw-sums">{GOODS.filter(good => haul[good] > 0).map(good => <li key={good}><GoodArt good={good} /><b>+{haul[good]}</b></li>)}</ul>
+    <ul className="fw-sums">{GOODS.filter(good => haul[good] > 0).map(good => <li key={good}><GoodArt good={good} /><b>+{short(haul[good])}</b></li>)}</ul>
     {gear.length > 0 && <p className="is-more">{gear.slice(-2).map(prize => `${gearName(prize, town.folk[prize.who])} for ${town.folk[prize.who].name}`).join('. ')}</p>}
     {arts.length > 0 && <p className="is-more">{arts.slice(-2).map(l => `${town.folk[l.who].name} learned ${l.art}`).join('. ')}</p>}
     {found.length > 0 && <p className="is-more">{found.map(id => town.folk[id].name).join(' and ')} came home with them</p>}

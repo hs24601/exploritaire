@@ -375,13 +375,19 @@ export function createTrail({ pictures, sky, trees, timber, stonework, lamps, sp
   }
 
   /* ---------- Words over their heads ---------- */
-  const pins = new Set<{ el: HTMLElement; at: number; ours: boolean; half: number }>(), row: { el: HTMLElement; x: number; y: number; half: number }[] = [];
+  const pins = new Set<{ el: HTMLElement; at: number; ours: boolean; half: number }>(), row: { el: HTMLElement; x: number; y: number; half: number }[] = [], ally: { x: number; y: number; half: number }[] = [];
   function pinAll() {
-    row.length = 0;
+    row.length = ally.length = 0;
     for (const pin of pins) {
       const { el, at, ours } = pin;
       const one = party[at];
-      if (ours) { if (one) { v.set(one.at.x, one.tall * 0.92, one.at.z).project(camera); el.style.transform = `translate(${((v.x + 1) / 2 * wide).toFixed(1)}px, ${((1 - v.y) / 2 * tall).toFixed(1)}px)`; } el.style.visibility = !one || fade < 0.6 || one.gone ? 'hidden' : 'visible'; continue; }
+      if (ours) {
+        el.style.visibility = !one || fade < 0.6 || one.gone ? 'hidden' : 'visible'; if (!one) continue;
+        v.set(one.at.x, one.tall * 0.92, one.at.z).project(camera); const x = (v.x + 1) / 2 * wide, half = pin.half ||= ((el.firstElementChild as HTMLElement | null)?.offsetWidth ?? 0) / 2; let y = (1 - v.y) / 2 * tall;
+        // Kin who stand close: one bar goes above the other.
+        for (const it of ally) if (Math.abs(it.x - x) < it.half + half + 2 && Math.abs(it.y - y) < 14) y = it.y - 14;
+        ally.push({ x, y, half }); el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`; continue;
+      }
       const b = beasts[at]; if (!b) { el.style.visibility = 'hidden'; continue; }
       const [x, z] = seatOf(b.seat); v.set(x, b.shape.tall * b.size * (0.86 + tight * 0.14) + (b.shape.floats ?? 0) + 0.24, z).project(camera); const shown = !b.dying && b.rise >= 0.6 && fade >= 0.6, half = pin.half ||= ((el.firstElementChild as HTMLElement | null)?.offsetWidth ?? 0) / 2;
       el.style.visibility = shown ? 'visible' : 'hidden'; if (shown) row.push({ el, x: clamp((v.x + 1) / 2 * wide, half + 6, Math.max(half + 6, wide - half - 6)), y: Math.max((1 - v.y) / 2 * tall, brow + 56), half });

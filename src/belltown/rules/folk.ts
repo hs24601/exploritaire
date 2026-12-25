@@ -1,6 +1,6 @@
 // Who people are: what they love, how good they have become at it, what they wear, who they are close to, and the houses they keep. Pure: no React, no drawing.
 import { noise } from '../../hollow/rules/table';
-import { AGES, CLOTH, DEFT, DRESSED, FINEST, FRIEND, HOUSES, KNOWN_AFTER, LOVED, LOVES, PLANS, SKILLS, SOONER, STREAK_STEPS, TASTES, isHouse, type Age, type House, type Love } from './data';
+import { AGES, CLOTH, DEFT, DRESSED, FINEST, FRIEND, GOODS, HOUSES, KNOWN_AFTER, LAND, LOVED, LOVES, PLANS, SKILLS, SOONER, STREAK_STEPS, TASTES, isHouse, type Age, type House, type Love } from './data';
 import type { Person, Town } from './town';
 
 /** What each kind of person puts on, one step finer at a time. */
@@ -12,14 +12,14 @@ export const STEPS_OF_CLOTH = ['Plain', 'Patched', 'Fine', "Master's"] as const;
 
 /** What someone will turn out to love. Nobody knows until they have tried it. */
 export function tasteOf(seed: number, id: number): Love {
-  if (id < 4) return (['roam', 'stone', 'food', 'wood'] as const)[id];
+  if (id < 5) return (['roam', 'stone', 'food', 'wood', 'build'] as const)[id];
   let at = noise(seed ^ 0x51c3, id) * 100;
   return LOVES.find(love => (at -= TASTES[love]) < 0) ?? 'build';
 }
 /** What someone is doing with their days just now. */
 export function jobOf(town: Pick<Town, 'places'>, person: Pick<Person, 'at' | 'builds'>): Love {
   const place = person.builds ? undefined : town.places.find(p => p.lot === person.at);
-  return place ? PLANS[place.kind].makes ?? (isHouse(place.kind) ? HOUSES[place.kind].love : 'build') : 'build';
+  return place ? PLANS[place.kind].makes ?? (isHouse(place.kind) ? HOUSES[place.kind].love : 'build') : GOODS.find(good => !person.builds && LAND[good] === person.at) ?? 'build';
 }
 /** Whoever keeps a house stays there, and does not stand in line. */
 export const keeps = (town: Pick<Town, 'places'>, person: Person): House | null => { const place = person.builds || person.away ? undefined : town.places.find(p => p.lot === person.at && p.done); return place && isHouse(place.kind) ? place.kind : null; };

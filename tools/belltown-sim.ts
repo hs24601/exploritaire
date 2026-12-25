@@ -3,13 +3,15 @@
 // near: puts every plan on the best lot. town: scatters plans at random. idle: never picks a plan at all.
 import { AGES, SHIFTS, TIMES, TRADES, powerOf, type Trade } from '../src/belltown/rules/data';
 import { ageOf, housesOf, morale, skillOf } from '../src/belltown/rules/folk';
-import { build, draw, newGame, play, plays, tokenOf, wild, work, type Game } from '../src/belltown/rules/game';
+import { build, draw, newGame, play, plays, tokenOf, welcome, wild, work, type Game } from '../src/belltown/rules/game';
 import { beds, bestLot, canBegin, lotsFor } from '../src/belltown/rules/town';
 import { plan } from '../src/furrow/rules/solver';
 import { front, noise } from '../src/hollow/rules/table';
 
 const GAMES = Number(process.argv[2] ?? 20), STYLE = (process.argv[3] ?? 'casual') as 'novice' | 'casual' | 'planner' | 'sharp', WHERE = process.argv[4] ?? 'near', LOG = process.argv[5] === 'log', LAST = 40;
+const opened: { shift: number; cards: number; hands: number[]; got: number[]; day: number }[] = [];
 function move(game: Game): Game {
+  if (WHERE !== 'idle' && game.town.calls) return welcome(game, game.town.road[0]);
   if (WHERE !== 'idle' && !game.town.places.some(p => !p.done)) for (const kind of game.town.offer) {
     const free = lotsFor(game.town, kind), lot = WHERE === 'near' ? bestLot(game.town, kind) : free[Math.floor(noise(game.seed, game.turned) * free.length)];
     if (canBegin(game.town, kind, lot)) return build(game, kind, lot);
@@ -35,10 +37,11 @@ function sharp(game: Game, deep: number): { game: Game; score: number } {
 }
 const perCard: number[] = [], runs: number[] = [], tiers = [0, 0, 0, 0, 0], end: number[] = [], cards: number[] = [], tower: number[] = [], shifts: number[] = [], sizes: number[] = [], found: number[] = [], wilds: number[] = [], built: Record<string, number[]> = {}, byDay: { folk: number; food: number; wood: number; stone: number; banked: number; cards: number; short: number; sure: number; glad: number; deft: number; clad: number; feats: number; got: number; houses: number; age: number; made: number[]; places: number }[][] = [];
 for (let g = 0; g < GAMES; g++) {
-  let game = newGame(500 + g * 7919), line = '', wild1 = 0;
+  let game = newGame(500 + g * 7919), line = '', wild1 = 0, known = false;
   while (game.town.day <= LAST && !(game.town.sung && game.town.night)) {
     const was = game;
     game = move(game);
+    if (game.town.begun && !known) { known = true; opened.push({ shift: game.shift.no, cards: game.town.total.cards + game.shift.cards, hands: game.town.paces.map(p => p.hands), got: game.town.paces.map(p => p.got), day: game.town.day }); }
     if (game.run > was.run) { tiers[powerOf(game.run)]++; if (was.table.cursor % 5 === 0) sizes.push(tokenOf(was, front(was.table, 0)!.id).n); } else if (was.run > game.run) runs.push(was.run);
     if (game.wilds > was.wilds) wild1++;
     if (game.struck > was.struck) { shifts.push(was.shift.cards); if (was.shift.loads.some(l => l.feats)) perCard.push(TRADES.reduce((n, t) => n + was.shift.got[t], 0) / Math.max(1, was.shift.cards) / was.shift.loads.reduce((n, l) => n + l.n * l.share, 0)); if (LOG && !g) line += `\n  shift ${was.shift.no}: ${was.shift.crew.length} in line, ${was.shift.loads.map(l => `${l.trade} ${(l.share * 100).toFixed(0)}% x${l.n.toFixed(1)}`).join(', ')}; ${was.shift.cards} cards best ${was.shift.best} -> ${TRADES.map((t: Trade) => `${t} ${was.shift.got[t]}`).join(', ')}`; }
@@ -57,6 +60,7 @@ for (let g = 0; g < GAMES; g++) {
 const mid = (list: number[], q = 0.5) => list.slice().sort((a, b) => a - b)[Math.floor(q * (list.length - 1))], sum = tiers.reduce((a, b) => a + b, 0);
 console.log(`\n${GAMES} ${STYLE} games, plans ${WHERE}, ${SHIFTS} shifts a day, multipliers ${TIMES.slice(1)}`);
 console.log('runs: middle', mid(runs), 'top tenth', mid(runs, 0.9), ' cards at plain/silver/gold/prism', tiers.slice(1).map(n => (n / sum).toFixed(2)).join(' '), ' cards a shift', mid(shifts), `(${mid(shifts, 0.1)}-${mid(shifts, 0.9)})`, ' finds', mid(found), 'wilds', mid(wilds));
+console.log('opening over in shift', mid(opened.map(o => o.shift)), `(${mid(opened.map(o => o.shift), 0.1)}-${mid(opened.map(o => o.shift), 0.9)})`, 'cards', mid(opened.map(o => o.cards)), `(${mid(opened.map(o => o.cards), 0.1)}-${mid(opened.map(o => o.cards), 0.9)})`, ' hands and work by shift', [0, 1, 2, 3, 4].map(i => { const those = opened.filter(o => o.hands[i]); return those.length ? `${mid(those.map(o => o.hands[i]))}: ${mid(those.map(o => o.got[i]))}` : ''; }).filter(Boolean).join(', '));
 for (const [day, list] of byDay.entries()) if (list && (day < 8 || day % 3 === 0)) { const m = (pick: (d: typeof list[0]) => number) => mid(list.map(pick)); console.log(`day ${day}: ${list.length} games, ${m(d => d.cards)} cards, ${m(d => d.folk)} people, ${m(d => d.places)} places, food ${m(d => d.food)} wood ${m(d => d.wood)} stone ${m(d => d.stone)} banked ${m(d => d.banked)}, short ${m(d => d.short)}, know ${m(d => d.sure)} deft ${m(d => d.deft)} clothes ${m(d => d.clad)} glad ${m(d => d.glad)}%, houses ${m(d => d.houses)} ${AGES[m(d => d.age)].name}, master cards ${m(d => d.feats)}%, last shift ${m(d => d.got)}, made ${[0, 1, 2].map(i => m(d => d.made[i]))}`); }
 console.log('built by day', Object.entries(built).map(([kind, list]) => `${kind} x${(list.length / GAMES).toFixed(1)} first ${Math.min(...list)}`).join(', '));
 console.log('with masters in line, a card brings', mid(perCard).toFixed(2), 'times what it is loaded with');

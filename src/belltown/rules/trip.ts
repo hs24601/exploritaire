@@ -5,7 +5,7 @@ import { FEAT_MOST, FULL, GOODS, LOVED, type Good } from './data';
 import { dressedFor, keeps, keptBy, practise, type Moment } from './folk';
 import { home, someone, type Load, type Person, type Tally, type Town } from './town';
 import type { Trick } from './tricks';
-import { ARMS, CHARMS, FILLS, FOES, FOE_HP, FOE_HURT, FOE_XP, GETS_UP, HOLD, KEPT, KNOWN, LEARNS, METALS, PAIR, PARTY, PARTY_PULLS, PER_ARM, PER_COAT, PER_LEVEL, PLACES, PROWESS, REELING, REEL_BEATS, RIPOSTE, ROLES, ROUND, SPRING, STAR_LEVELS, STAY, STEEP, STERN, STROLL, WEAPONS, WILDS, xpFor, type Arm, type Art, type Charm, type FoeKind, type Move, type PlaceId, type RoomKind } from './wilds';
+import { ARMS, CHARMS, FILLS, FOES, FOE_HP, FOE_HURT, FOE_XP, GETS_UP, HOLD, KEPT, KNOWN, LEARNS, METALS, PAIR, PARTY, PARTY_PULLS, PER_ARM, PER_COAT, PER_LEVEL, PLACES, PROWESS, REELING, REEL_BEATS, RIPOSTE, ROLES, ROUND, SACK, SPRING, STAR_LEVELS, STAY, STEEP, STERN, STROLL, WEAPONS, WILDS, xpFor, type Arm, type Art, type Charm, type FoeKind, type Move, type PlaceId, type RoomKind } from './wilds';
 
 export interface Gear { arm: number; coat: number; charm: Charm | '' }
 /** fuel: the flames their own art has to burn. cuts: the swords they were dealt this round. */
@@ -170,7 +170,7 @@ export function leaning(trip: Trip): number {
   return trip.ahead.indexOf(wish.find(room => trip.ahead.includes(room))!);
 }
 const rest = (now: Now, share: number) => now.trip.party.forEach((f, i) => mend(now, i, i, f.max * share));
-function loot({ trip, beats }: Now, good: Good, n: number) { if (n > 0) { trip.haul[good] += n; beats.push({ kind: 'loot', good, n }); } }
+function loot({ trip, beats }: Now, good: Good, few: number) { const n = few * SACK; if (n > 0) { trip.haul[good] += n; beats.push({ kind: 'loot', good, n }); } }
 
 function fight(now: Now) {
   const { trip } = now, { pot } = trip, up = () => trip.party.flatMap((f, i) => (f.down ? [] : [i])), left = trip.beat--;

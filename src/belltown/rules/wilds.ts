@@ -123,5 +123,7 @@ export const STAR_LEVELS = 6;
 export const SPRING = 0.45;
 export const STROLL = 0.12;
 export const GETS_UP = 0.3;
+/** A sack of what they find holds this much. */
+export const SACK = 6;
 /** What of the haul is kept when the party has to run for it. */
 export const KEPT = 0.5;

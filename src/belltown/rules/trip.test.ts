@@ -4,12 +4,12 @@ import { restore } from '../save';
 import { TIMES } from './data';
 import { depart, draw, newGame, onward, play, plays, ringOut, suited, tokenOf, turnBack, wild, worthOf, type Game } from './game';
 import { front } from '../../hollow/rules/table';
-import { assign, home, none, someone, type Town } from './town';
+import { assign, founded, home, none, someone, type Town } from './town';
 import { artOf, blowOf, canGo, comeHome, emptyPot, fit, healthOf, knows, levelOf, march, might, moving, partySize, reachable, setOut, sound, standing, threat, tierAt, volunteers, type Beat, type Foe, type Trip } from './trip';
 import { ARMS, CALLINGS, FILLS, FOES, HOLD, LEARNS, PARTY, PLACES, REEL_BEATS, REELING, RIGHT, RIPOSTE, ROLES, ROUND, STAR_LEVELS, STAY, WILDS, xpFor } from './wilds';
 
 /** A game a few days on: eight live here, so a full party can go. */
-const begun = (seed: number): Game => { const game = newGame(seed), town = { ...game.town, folk: [...game.town.folk] }; while (town.folk.length < 8) town.folk.push(someone(town, town.folk.length)); return { ...game, town }; };
+const begun = (seed: number): Game => { const game = newGame(seed, founded(seed)), town = { ...game.town, folk: [...game.town.folk] }; while (town.folk.length < 8) town.folk.push(someone(town, town.folk.length)); return { ...game, town }; };
 const seasoned = (town: Town, level: number, tier = 0): Town => ({ ...town, folk: town.folk.map((p, i) => ({ ...p, calling: CALLINGS[i % 4], level, worn: false, gear: { arm: tier, coat: tier, charm: '' } })) });
 const out = (seed = 7, level = 1, place: Trip['place'] = 'whisper', tier = 0) => { const town = seasoned(begun(seed).town, level, tier); return { town, trip: setOut(town, place, [1, 0, 2], 41) }; };
 /** On to the first thing in the way. */
@@ -146,6 +146,6 @@ describe('the same road twice', () => {
   });
   it('opens games saved before there was a road', () => {
     const { trip: _, beats: __, beaten: ___, tale: ____, tales: _____, no: ______, ...old } = begun(7), got = { food: 1, wood: 2, stone: 0, build: 3 }, back = restore(JSON.stringify({ ...old, version: 4, shift: { ...old.shift, got } }))!;
-    expect(back).toMatchObject({ version: 6, trip: null, no: old.shift.no, shift: { got: { ...got, sword: 0 } } }); expect(depart(back, 'whisper', volunteers(back.town)).trip).not.toBeNull(); assign(back.town);
+    expect(back).toMatchObject({ version: 7, trip: null, no: old.shift.no, shift: { got: { food: 7, wood: 12, stone: 0, build: 12, sword: 0 } } }); expect(depart(back, 'whisper', volunteers(back.town)).trip).not.toBeNull(); assign(back.town);
   });
 });

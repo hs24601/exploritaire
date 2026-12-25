@@ -45,12 +45,12 @@ export function Now({ farm, run }: { farm: Farm; run: number }) {
   </div>;
 }
 
-export function Seat({ game, seat, was, refTo }: { game: Pick<Game, 'seats'>; seat: number; was: Rank | null; refTo: (el: HTMLElement | null) => void }) {
+export function Seat({ game, seat, was, bare, refTo }: { game: Pick<Game, 'seats'>; seat: number; was: Rank | null; /** Nobody stands behind it yet. */ bare?: boolean; refTo: (el: HTMLElement | null) => void }) {
   const rank = game.seats[seat], name = seat ? 'Banks' : 'Hero';
-  return <div className={`fw-seat is-${seat ? 'banks' : 'hero'}`} data-drop="seat" data-index={seat} ref={refTo} aria-label={`${name} holds ${rankLabel(rank)}`}>
+  return <div className={`fw-seat is-${seat ? 'banks' : 'hero'}`} data-drop="seat" data-index={seat} ref={refTo} aria-label={bare ? `The other foundation holds ${rankLabel(rank)}` : `${name} holds ${rankLabel(rank)}`}>
     {was !== null && <span className="fw-card is-was"><Face rank={was} /></span>}
     <span className={`fw-card${was !== null ? ' is-coming' : ''}`}><Face rank={rank} /></span>
-    <span className="fw-badge"><img src={art(seat ? 'h:banks-face' : 'h:hero-face')} alt="" draggable={false} /></span>
+    {!bare && <span className="fw-badge"><img src={art(seat ? 'h:banks-face' : 'h:hero-face')} alt="" draggable={false} /></span>}
   </div>;
 }
 

@@ -12,13 +12,13 @@ import { createSky } from '../../furrow3d/engine/sky';
 import { createFlame, createSparks } from '../../furrow3d/engine/sparks';
 import { createTrees } from '../../furrow3d/engine/trees';
 import { createWater } from '../../furrow3d/engine/water';
-import { CENTRE, LOTS, NEIGHBOURS, RING_FAR, type Good, type Kind, type Tile } from '../rules/data';
-import { BELL, hears, holds, lotsFor, placeAt, spotOf, standing, type Place, type Ring, type Town } from '../rules/town';
+import { CENTRE, FEW, GOODS, LAND, LOTS, NEIGHBOURS, PLANS, RING_FAR, type Good, type Kind, type Tile } from '../rules/data';
+import { BELL, hears, holds, lotsFor, placeAt, spotOf, standing, young, type Place, type Ring, type Town } from '../rules/town';
 import type { Beat, Trip } from '../rules/trip';
 import type { Arm } from '../rules/wilds';
 import { STORE_AT, createCrowd, turnOf } from './crowd';
 import { TOWN, WOODS, createBoulders, createPaths } from './place';
-import { BELLS, VARIETY, bellShape, greenShape, raisedShape, shapeOf, storeShapes, type Shape } from './shapes';
+import { BELLS, VARIETY, bellShape, greenShape, raisedShape, shapeOf, storeShapes, tentShape, wildShape, type Shape } from './shapes';
 import { CAT, DOG } from './kin';
 import { createTrail, type Noise, type Trail } from './trail';
 import { createView } from './view';
@@ -38,8 +38,8 @@ export async function loadPictures(base: string): Promise<Pictures> {
 }
 
 const reachOf = (town: Town) => town.bell + +town.relics.includes('root');
-/** How far spring has come. Every roof brings some of it. */
-export const springOf = (town: Town) => clamp(0.36 + (town.places.filter(p => p.done).length - 2) * 0.026 + (town.bell - 1) * 0.1);
+/** How far spring has come. Everyone who joins Hero brings some of it, and every roof after that. */
+export const springOf = (town: Town) => clamp(0.36 - 0.075 * Math.max(0, FEW - town.folk.length) + (town.places.filter(p => p.done).length - 2) * 0.026 + (town.bell - 1) * 0.1);
 const TONES = ['#ffe9c4', '#ffe9c4', '#d4e6ff', '#ffc24a', '#ff9ad8'], RAINBOW = ['#ff7eb8', '#ffb35c', '#ffe66b', '#8df09a', '#7fc8ff', '#c79bff'];
 /** How fast the bell's voice crosses the grass, in tiles a second, and how long one swing there and back takes. */
 const VOICE = 9, SWING = 1.7;
@@ -72,6 +72,15 @@ export function createStage(canvas: HTMLCanvasElement, pictures: Pictures, level
   const piles = Object.fromEntries((['food', 'wood', 'stone'] as Good[]).map(good => [good, stock[good].map(shape => { const mesh = solid(shape); mesh.visible = false; store.add(mesh); return { mesh, shown: 0 }; })])) as Record<Good, { mesh: THREE.Mesh; shown: number }[]>;
   const mochi = cutout(pictures.mochi, [1.75, 1.2], 'mochi'); mochi.mesh.position.set(CENTRE[0] + 1.75, height(CENTRE[0] + 1.75, CENTRE[1] + 0.75), CENTRE[1] + 0.75);
   scene.add(paving, heart, hearth, store, mochi.mesh);
+  /* Hero's camp, and what can be gathered by hand until there is a place to work it. */
+  const tent = solid(tentShape()), wilds = GOODS.map(good => { const [x, z] = spotOf(LAND[good]), mesh = solid(wildShape(good), good === 'stone' ? stonework : timber); mesh.position.set(x, height(x, z) - 0.02, z); mesh.rotation.y = good === 'wood' ? 0.5 : 0; return { good, mesh }; }), camp = [CENTRE[0] - 2.6, CENTRE[1] + 1.9] as const;
+  tent.position.set(camp[0], height(...camp), camp[1]); tent.rotation.y = 0.5; scene.add(tent, ...wilds.map(w => w.mesh));
+  /** The camp is struck once there is a roof, and what lies about is cleared when its trade has a place. */
+  function pitch(now: Town, fresh: boolean) {
+    const gone = (mesh: THREE.Mesh, show: boolean, [x, z]: Tile) => { if (mesh.visible && !show && fresh) sparks.burst('dust', x, height(x, z) + 0.2, z, { n: 16, colours: ['#e0cfa8', '#cdb58a'], size: [0.4, 0.8], speed: 1.4, up: 0.7, spread: 0.8, fall: 0.3, life: [0.6, 1.1] }); mesh.visible = show; };
+    gone(tent, !now.places.some(p => p.done || Math.hypot(spotOf(p.lot)[0] - camp[0], spotOf(p.lot)[1] - camp[1]) < 2.5), [...camp]);
+    for (const { good, mesh } of wilds) gone(mesh, !now.places.some(p => PLANS[p.kind].makes === good && standing(p) > 0), spotOf(LAND[good]));
+  }
   let frame3d: THREE.Mesh | null = null, tower = 0, bellLights: Shape['lights'] = [];
   function hang(level3: number) {
     if (tower === level3) return;
@@ -259,7 +268,8 @@ export function createStage(canvas: HTMLCanvasElement, pictures: Pictures, level
         const spare = clamp((place.wood + place.stone) / all - share); stood.heap!.visible = spare > 0.02; stood.heap!.scale.setScalar(0.55 + spare * 0.9);
       }
     }
-    size = next.places.reduce((most, { lot }) => (lot === BELL ? most : Math.max(most, Math.hypot(LOTS[lot].at[0] - CENTRE[0], LOTS[lot].at[1] - CENTRE[1]))), 4.8);
+    pitch(next, fresh);
+    size = !next.places.length && young(next) ? 0 : next.places.reduce((most, { lot }) => (lot === BELL ? most : Math.max(most, Math.hypot(LOTS[lot].at[0] - CENTRE[0], LOTS[lot].at[1] - CENTRE[1]))), 4.8);
     paths.draw(next.places.filter(p => p.lot !== BELL).map(({ lot, done }) => ({ at: spotOf(lot), worn: done ? 1 : 0 })));
     crowd.sync(next, fresh); fill(next, fresh); setLights();
     if (!fresh) {
@@ -278,6 +288,11 @@ export function createStage(canvas: HTMLCanvasElement, pictures: Pictures, level
       const colours = kind === 'pal' ? ['#ff9ab8', '#ffd0dc', '#fff3dc'] : kind === 'skill' ? ['#ffd76a', '#fff6d8'] : RAINBOW;
       for (const id of kind === 'pal' ? [who, n] : [who]) { const at = crowd.where(id); if (!at) continue; crowd.hop(id); sparks.burst('spark', at.x, at.y + 1.5, at.z, { n: kind === 'love' ? 18 : 9, colours, size: [0.12, 0.28], speed: 1.1, up: 1.7, spread: 0.35, fall: 1.4, life: [0.7, 1.4] }); }
     }));
+    // Someone has joined Hero. The others look up, and spring comes up the road with them.
+    if (young(before!) && next.folk.length > before!.folk.length) {
+      swell([17.2, 14], 5); later(1.5, () => crowd.cheer()); if (!view.busy) view.show({ x: CENTRE[0], z: CENTRE[1] + 3.2, turn: 0.12, tilt: 0.36, far: 14.5, lift: 0.9 }, 2.6, 0.03);
+      for (let i = 0; i < 7; i++) later(0.1 + i * 0.14, () => sparks.burst('petal', 17.3, 1.5, 16.5 - i * 0.9, { n: 4, colours: ['#ffd7e0', '#fff1ee', '#ffe9a8'], size: [0.1, 0.16], speed: 0.9, up: 1, spread: 1.1, life: [1.2, 2.2] }));
+    }
     const opening = next.places.filter(p => p.done && before!.places.some(o => o.lot === p.lot && !o.done));
     for (const { lot } of opening) {
       const [x, z] = spotOf(lot), y = height(x, z);

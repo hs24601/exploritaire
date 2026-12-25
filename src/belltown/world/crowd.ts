@@ -3,14 +3,16 @@ import * as THREE from 'three';
 import { ball, box, join, rod } from '../../furrow3d/engine/craft';
 import { TOOLS, cutout, facing, spot, type Tool } from '../../furrow3d/engine/kin';
 import { height } from '../../furrow3d/engine/land';
-import { CENTRE, GATE, LOVES, isHouse, type Good, type Kind, type Tile, type Trade } from '../rules/data';
-import { BELL, placeAt, spotOf, tradeOf, type Act, type Person, type Town } from '../rules/town';
+import { CENTRE, FEW, GATE, LOVES, isHouse, type Good, type Kind, type Tile, type Trade } from '../rules/data';
+import { BELL, placeAt, spotOf, tradeOf, wildGood, type Act, type Person, type Town } from '../rules/town';
 import { HATS, SHIRTS } from './clothes';
 import { CAT, DOG, frameOf, standing, strideOf } from './kin';
 import { ROAD_IN } from './place';
 
 const MANY = 40, LOADS: Good[] = ['food', 'wood', 'stone'], KIT: Tool[] = ['hammer', 'axe', 'pickaxe', 'hoe'];
-const WORKS_WITH: Partial<Record<Kind, Tool>> = { garden: 'hoe', woodlot: 'axe', yard: 'pickaxe' };
+const WORKS_WITH: Partial<Record<Kind, Tool>> = { garden: 'hoe', woodlot: 'axe', yard: 'pickaxe' }, BY_HAND: Record<Good, Tool> = { food: 'hoe', wood: 'axe', stone: 'pickaxe' };
+/** Where someone stands to gather by hand: on the side of it that faces the green. */
+const besideWild = (lot: number): Tile => { const [x, z] = spotOf(lot), dx = CENTRE[0] - x, dz = CENTRE[1] + 3 - z, d = Math.hypot(dx, dz); return [x + dx / d * 1.15, z + dz / d * 1.15]; };
 /** Fur, as the colour and how much of it takes. */
 const COATS: [number, number, number, number][] = [[1, 1, 1, 0], [1.9, 1.6, 1.25, 0.55], [0.95, 0.58, 0.4, 0.55], [1.0, 1.12, 1.32, 0.55], [2.0, 1.2, 0.5, 0.55], [1.8, 0.75, 0.35, 0.6], [0.5, 0.5, 0.62, 0.55]];
 const CLOTHS: [number, number, number][] = [[0, 0, 0], [2.4, 0.55, 0.45], [0.45, 1.1, 2.2], [2.4, 1.6, 0.4], [1.4, 0.85, 2.1], [0.4, 1.6, 1.4], [2.2, 2.0, 1.6], [2.2, 0.9, 1.3]];
@@ -61,7 +63,7 @@ export function createCrowd(pictures: { hero: THREE.Texture; banks: THREE.Textur
   let folk: Someone[] = [], town: Town | null = null, gathered = false, line: number[] = [], ready = 0, hurry = 1;
   const blocks: { x: number; z: number; r: number }[] = [];
   const waiting: { t: number; run: () => void }[] = [];
-  const toolOf = (one: Someone): Tool => { const place = one.who.at >= 0 ? placeAt(town!, one.who.at) : undefined; return one.who.builds || !place ? 'hammer' : WORKS_WITH[place.kind] ?? 'hoe'; };
+  const toolOf = (one: Someone): Tool => { const place = one.who.at >= 0 ? placeAt(town!, one.who.at) : undefined; const good = one.who.builds ? undefined : wildGood(one.who.at); return good ? BY_HAND[good] : one.who.builds || !place ? 'hammer' : WORKS_WITH[place.kind] ?? 'hoe'; };
   const store = (who: Someone) => HATCH[who.who.id % HATCH.length];
 
   /** Where each person belongs just now: at work, on the green, or round the fire at night. */
@@ -75,6 +77,7 @@ export function createCrowd(pictures: { hero: THREE.Texture; banks: THREE.Textur
       if (k0 >= 0 && !gathered) { one.post = [CENTRE[0] + (k0 % 3 - 1) * 0.92 + (Math.floor(k0 / 3) % 2 ? 0.18 : -0.1), CENTRE[1] + 3.5 + Math.floor(k0 / 3) * 0.86]; one.face = [CENTRE[0] + (one.post[0] - CENTRE[0]) * 0.3, CENTRE[1]]; return; }
       if (gathered) { const inner = i % 2, a = (i / all) * Math.PI * 2 + 0.3, far = 2.5 + inner * 0.95; one.post = [CENTRE[0] + Math.sin(a) * far, CENTRE[1] + 0.35 + Math.cos(a) * far * 0.86]; one.face = [CENTRE[0], CENTRE[1] + 0.9]; return; }
       const place = at >= 0 ? placeAt(town!, at) : undefined;
+      if (!place && wildGood(at)) { one.post = besideWild(at); one.face = spotOf(at); return; }
       if (!place) { const a = id * 2.4 + 1.2, far = 3.15; one.post = [CENTRE[0] + Math.sin(a) * far, CENTRE[1] + Math.abs(Math.cos(a)) * far]; one.face = [...CENTRE]; return; }
       const key = `${at}${builds}`, k = taken.get(key) ?? 0;
       taken.set(key, k + 1);
@@ -116,7 +119,7 @@ export function createCrowd(pictures: { hero: THREE.Texture; banks: THREE.Textur
     folk.forEach((one, i) => {
       if (one.out) return;
       if (!fresh) seat(one, one.post);
-      else if (i >= known) { const k = i - known; seat(one, [GATE[0] + (k % 2 ? 0.55 : -0.45), GATE[1] + 2 + k * 0.85]); one.steps = ROAD_IN.slice(1).map(([x, z]) => ({ to: [x + (k % 2 ? 0.5 : -0.4), z] as Tile, easy: true })); }
+      else if (i >= known) { const k = i - known; seat(one, [GATE[0] + (k % 2 ? 0.55 : -0.45), GATE[1] + 2 + k * 0.85]); one.steps = ROAD_IN.slice(1).map(([x, z]) => ({ to: [x + (k % 2 ? 0.5 : -0.4), z] as Tile, easy: next.folk.length > FEW })); one.off = 3; }
     });
     blocks.length = 0;
     blocks.push({ x: CENTRE[0], z: CENTRE[1], r: next.bell > 1 ? 1.5 : 1.0 }, { x: STORE_AT[0], z: STORE_AT[1] - 0.1, r: 0.9 });
@@ -128,17 +131,20 @@ export function createCrowd(pictures: { hero: THREE.Texture; banks: THREE.Textur
     const one = folk[who], place = town && placeAt(town, lot);
     if (!one || one.out) return;
     if (deed === 'dance' || lot < 0) { one.joy = Math.min(4, one.joy + 1.6); return; }
-    const { post: here, face: look } = one, [x, z] = spotOf(lot);
+    // Something left over from before they turned to other work: they go and fetch it from where it lies.
+    const wild = wildGood(lot), other = !!wild && one.who.at !== lot;
+    if (other && deed === 'work') return;
+    const { face: look } = one, here = other ? besideWild(lot) : one.post, [x, z] = spotOf(lot);
     const strike = (px: number, pz: number) => () => hit(deed, px, pz, good, n);
     if (deed === 'hammer' || deed === 'work') {
       const near = deed === 'hammer' ? 0.45 : 0.55, [tx, tz] = deed === 'hammer' ? [x, z] : look;
-      one.craft = { tool: deed === 'hammer' ? 'hammer' : WORKS_WITH[place?.kind ?? 'garden'] ?? 'hoe', hit: strike(here[0] + (tx - here[0]) * near, here[1] + (tz - here[1]) * near) };
+      one.craft = { tool: deed === 'hammer' ? 'hammer' : wild ? BY_HAND[wild] : WORKS_WITH[place?.kind ?? 'garden'] ?? 'hoe', hit: strike(here[0] + (tx - here[0]) * near, here[1] + (tz - here[1]) * near) };
       one.labour = Math.min(5, one.labour + 1.5);
       return;
     }
     // Whoever is already carrying brings this along on the same trip.
     if (one.steps.some(step => step.load !== undefined)) return;
-    if (deed === 'haul') one.steps.push({ to: here }, { load: good }, { to: store(one) }, { load: null, look: STORE_AT, hit: strike(STORE_AT[0], STORE_AT[1]) }, { to: here });
+    if (deed === 'haul') one.steps.push({ to: here }, { load: good }, { to: store(one) }, { load: null, look: STORE_AT, hit: strike(STORE_AT[0], STORE_AT[1]) }, { to: one.post });
     else if (deed === 'fetch') one.steps.push({ to: store(one) }, { load: good, look: STORE_AT }, { to: here }, { load: null, look, hit: strike(x, z + 0.8) });
     else { const a = who * 1.7 + (town?.minute ?? 0) * 0.05, out = 2.7, spot: Tile = [x + Math.sin(a) * 4, z + Math.cos(a) * 4]; one.steps.push({ to: [x + Math.sin(a) * out, z + Math.cos(a) * out] }, { load: n ? good : null, look: spot }, { to: here }, { load: null }); }
   }

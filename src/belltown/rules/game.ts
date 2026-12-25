@@ -1,21 +1,21 @@
 // The golf table and the town, tied together. The villagers next in line load the cards with tokens of their trade; a shift is so many
 // stock cards long; when it is rung, that line works off every token collected while the next one is being played for.
 import { WILD, dealTable, front, legalPlays, noise, step, stockRank, take as lift, type Play, type Rank, type Table } from '../../hollow/rules/table';
-import { FEATS, FINDS, FULLEST, GRAIN, HAND, RIPENS, SPAN, STEPS, TIMES, powerOf, stepsFor, type Feat, type Find, type Kind, type Trade } from './data';
+import { CALLS, FEATS, FINDS, FULLEST, GRAIN, HAND, RIPENS, SPAN, STEPS, TIMES, powerOf, stepsFor, type Feat, type Find, type Kind, type Trade } from './data';
 import { canGo, comeHome, leaning, march, moving, partyLoads, partyPulls, reachable, setOut, sound, take, trickOf, type Beat, type Dealt, type Tale, type Trip } from './trip';
 import { after, lay, lifts, light, turned, type Deal } from './tricks';
 import { ARM_FEATS, CARDS, RIGHT, ROLES, type Arm, type PlaceId } from './wilds';
 import { headStart, keptBy, stepsOf } from './folk';
-import { assign, begin, copy, crewOf, labour, loadsOf, newTown, none, offerAgain, pullsOf, type Load, type Mark, type Ring, type Rung, type Tally, type Town } from './town';
+import { assign, begin, copy, crewOf, join, labour, loadsOf, newTown, none, offerAgain, pullsOf, young, type Load, type Mark, type Ring, type Rung, type Tally, type Town } from './town';
 
 /** The shift being played for. */
 export interface Shift extends Deal { no: number; crew: number[]; loads: Load[]; /** Stock cards still to turn. */ pulls: number; whole: number; got: Tally; cards: number; best: number;
-  /** The trade of the card before this one. */ after?: Mark; /** The party is in line, not the town, and these are the moves its streaks can break. */ party?: boolean; breaks?: number;
+  /** The trade of the card before this one. */ after?: Mark; /** A streak of the opening has been heard down the road. */ heard?: boolean; /** The party is in line, not the town, and these are the moves its streaks can break. */ party?: boolean; breaks?: number;
   /** On the road everyone has a foundation of their own: what counts for more on each, what each has been dealt, and who had the last card. */ hands?: (Arm | null)[]; dealt?: Dealt[]; to?: number; /** Cards that can still be played before the horn. */ left?: number }
 export interface Token { trade: Mark; n: number; feat?: Feat }
 /** What a streak has just turned up. */
-export type Gift = { kind: 'wild' } | { kind: 'break' } | { kind: 'find'; find: Find };
-export interface Game { version: 6; seed: number; town: Town; table: Table; seats: Rank[]; run: number; turned: number; shift: Shift;
+export type Gift = { kind: 'wild' } | { kind: 'break' } | { kind: 'call' } | { kind: 'find'; find: Find };
+export interface Game { version: 7; seed: number; town: Town; table: Table; seats: Rank[]; run: number; turned: number; shift: Shift;
   /** Rung, and being worked off. */
   queue: Rung[];
   wilds: number; /** This streak has had a wild card laid in it. */ eased: boolean; gift: Gift | null; gifts: number;
@@ -40,6 +40,11 @@ function alive(game: Game): Game {
 export function lineUp(town: Town, no: number): Shift {
   const crew = crewOf(town, no), pulls = pullsOf(town, no);
   return { no, crew, loads: loadsOf(town, crew), pulls, whole: pulls, got: none(), cards: 0, best: 0 };
+}
+/** The town has changed in the middle of a shift, so whoever is in line now loads the cards. What has been collected stays. */
+function lineAgain(game: Game): Game {
+  const { shift, town } = game, now = lineUp(town, shift.no), more = Math.max(0, now.whole - shift.whole);
+  return { ...game, shift: { ...shift, crew: now.crew, loads: now.loads, pulls: shift.pulls + more, whole: shift.whole + more } };
 }
 /** The party lines up for a round of its own, with whatever the roots have hold of held fast. */
 function partyUp(town: Town, trip: Trip): Shift {
@@ -67,11 +72,10 @@ export function worthOf(game: Pick<Game, 'seed' | 'shift' | 'run' | 'table'>, id
 }
 /** Whether a card would be in the right hands on this foundation. */
 export const suited = ({ hands }: Pick<Shift, 'hands'>, seat: number, trade: Mark) => hands?.[seat] === trade;
-export function newGame(seed: number): Game {
-  const town = newTown(seed), all: Tally = { ...none(), food: 6, wood: 10, build: 8 };
-  // The other half of the town is at work already, so there is something to see from the first card.
-  const at: Rung = { no: 0, crew: crewOf(town, 1), all, left: { ...all }, steps: STEPS, whole: STEPS, cards: 0, best: 0 };
-  return alive({ version: 6, trip: null, beats: [], beaten: 0, tale: null, tales: 0, no: 0, seed, town, table: dealTable(seed, GRAIN), seats: [stockRank(seed, 0), stockRank(seed, 1)], run: 0, turned: 2, shift: lineUp(town, 0), queue: [{ ...at, no: -1 }], wilds: 0, eased: false, gift: null, gifts: 0, struck: 0, tone: 1, ring: null, steps: 0 });
+export function newGame(seed: number, town: Town = newTown(seed)): Game {
+  // Someone is at work already, so there is something to see from the first card.
+  const all: Tally = { ...none(), ...(young(town) ? { wood: 12 } : { food: 36, wood: 60, build: 32 }) }, at: Rung = { no: -1, crew: crewOf(town, 1), all, left: { ...all }, steps: STEPS, whole: STEPS, cards: 0, best: 0 };
+  return alive({ version: 7, trip: null, beats: [], beaten: 0, tale: null, tales: 0, no: 0, seed, town, table: dealTable(seed, GRAIN), seats: [stockRank(seed, 0), stockRank(seed, 1)], run: 0, turned: 2, shift: lineUp(town, 0), queue: [at], wilds: 0, eased: false, gift: null, gifts: 0, struck: 0, tone: 1, ring: null, steps: 0 });
 }
 
 export function play(game: Game, column: number, seat: number): Game {
@@ -87,10 +91,14 @@ export function play(game: Game, column: number, seat: number): Game {
 }
 /** Turn over a card that lies face down. */
 export function turnOver(game: Game, column: number): Game { const lit = light(game.table, game.shift, column); return lit ? { ...game, ...lit } : game; }
+/** How many the next bell of the opening will bring. */
+export const called = ({ shift }: Pick<Game, 'shift'>) => CALLS[+!!shift.heard];
 /** What is still to be found, the most useful first. */
 export const unfound = (town: Town) => (Object.keys(FINDS) as Find[]).filter(id => !town.found.includes(id) && (id !== 'smithy' || town.trips > 0));
 function reward(game: Game): Game {
   const { run, town } = game, open = unfound(town), [, wildAt, findAt] = stepsOf(town);
+  // While the town is still waiting for its first few, a good streak is heard further down the road.
+  if (young(town)) return run === wildAt && called(game) === 1 && town.road.length > town.calls + 1 ? { ...game, shift: { ...game.shift, heard: true }, gift: { kind: 'call' }, gifts: game.gifts + 1 } : game;
   if (game.shift.party) {
     // Out there a streak's second step breaks a foe's next move, and its third brings the wild card.
     if (run === wildAt) return { ...game, shift: { ...game.shift, breaks: (game.shift.breaks ?? 0) + 1 }, gift: { kind: 'break' }, gifts: game.gifts + 1 };
@@ -129,9 +137,27 @@ export function ringOut(game: Game): Game {
   const { no, crew, got, cards, best, party, breaks = 0, dealt = [] } = game.shift, now = { ...game, struck: game.struck + 1, tone: powerOf(best, stepsOf(game.town)) };
   // What was laid where nobody stood goes to whoever is left.
   if (party) return stepUp({ ...now, trip: game.trip && sound(game.trip, game.town, got, breaks, Object.fromEntries(crew.map((id, i) => [id, crew.length > 1 ? dealt[i] : dealt.reduce((a, b) => ({ fuel: a.fuel + b.fuel, cuts: a.cuts + b.cuts }))]))) }, false);
+  if (!now.town.begun) now.town = opening(now);
   const steps = stepsFor(cards), rung: Rung = { no, crew, all: got, left: { ...got }, steps, whole: steps, cards, best };
   // Whatever is still going on out there comes to a head before the party can line up again.
   return stepUp(arrive({ ...now, no: no + 1, queue: [...game.queue, rung] }), true);
+}
+
+/* ---------- The opening ---------- */
+/** The bell of the opening: whoever it called before and nobody came to meet walks in, and the next of them hear it. */
+function opening({ town: old, shift }: Game): Town {
+  const town = copy(old);
+  while (town.calls) join(town, town.road[0]);
+  town.calls = Math.min(town.road.length, called({ shift }));
+  town.paces.push({ hands: shift.crew.length, got: Object.values(shift.got).reduce((a, b) => a + b, 0) });
+  return town;
+}
+/** Take in one of those the bell has brought. They join the line at once, and every card holds more for it. */
+export function welcome(game: Game, who: number): Game {
+  if (!game.town.calls || !game.town.road.includes(who)) return game;
+  const town = copy(game.town);
+  join(town, who);
+  return lineAgain({ ...game, town });
 }
 
 /* ---------- The road ---------- */
@@ -172,5 +198,6 @@ export function work(game: Game): Game {
 export const settle = (game: Game): Game => { let next = game; while (next.queue.length) next = work(next); return next; };
 export function build(game: Game, kind: Kind, lot: number): Game {
   const town = begin(game.town, kind, lot);
-  return town === game.town ? game : { ...game, town };
+  // In the opening, the few there are turn to it at once.
+  return town === game.town ? game : young(town) ? lineAgain({ ...game, town }) : { ...game, town };
 }

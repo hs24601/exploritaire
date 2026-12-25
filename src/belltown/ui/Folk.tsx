@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { Icon, art } from '../../furrow/ui/bits';
 import { AGES, HOUSES, PLANS, SKILLS, type House } from '../rules/data';
 import { SETS, STEPS_OF_CLOTH, ageOf, housesOf, jobOf, keeperOf, keptBy, morale, nextAge, skillOf, wanted } from '../rules/folk';
-import { placeAt, type Person, type Town } from '../rules/town';
+import { placeAt, wildGood, type Person, type Town } from '../rules/town';
 import { Glyph, HatArt, PlanArt } from './bits';
 import { able } from './Road';
 
@@ -12,7 +12,8 @@ const FUR = ['none', 'sepia(.5) brightness(1.35) saturate(.7)', 'sepia(.6) satur
 export const Face = ({ person }: { person: Person }) => <span className="bt-face"><img src={art(person.cat ? 'h:banks-face' : 'h:hero-face')} alt="" draggable={false} style={{ filter: FUR[person.coat % FUR.length] }} />{person.sure && person.wears > 0 && <HatArt love={person.love} />}</span>;
 const Pips = ({ n, of }: { n: number; of: number }) => <span className="bt-pips">{Array.from({ length: of }, (_, i) => <i key={i} className={i < n ? 'is-on' : ''} />)}</span>;
 
-const jobName = (town: Town, person: Person) => { const place = placeAt(town, person.at); return !place ? 'free to help' : person.builds ? `building the ${PLANS[place.kind].name.toLowerCase()}` : `at the ${PLANS[place.kind].name.toLowerCase()}`; };
+const BY_HAND = { food: 'gathering food by hand', wood: 'cutting up a fallen tree', stone: 'breaking boulders' };
+const jobName = (town: Town, person: Person) => { const place = placeAt(town, person.at), good = person.builds ? undefined : wildGood(person.at); return good ? BY_HAND[good] : !place ? 'free to help' : person.builds ? `building the ${PLANS[place.kind].name.toLowerCase()}` : `at the ${PLANS[place.kind].name.toLowerCase()}`; };
 function about(town: Town, person: Person) {
   const { name, love, sure, wears, pal } = person, skill = skillOf(person, sure ? love : jobOf(town, person)), friend = pal >= 0 ? ` Friends with ${town.folk[pal].name}.` : '';
   return sure ? <><b>{name}</b> loves {SETS[love].loves}. Skill {skill} of {SKILLS.length}. {STEPS_OF_CLOTH[wears]} {SETS[love].name.toLowerCase()}&rsquo;s clothes.{friend}</> : <><b>{name}</b> is still finding out what they love. Today: {jobName(town, person)}.{friend}</>;

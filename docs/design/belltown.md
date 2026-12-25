@@ -2,9 +2,33 @@
 
 Page: `belltown.html` (`src/belltown/`), built on the 3D engine of [Furrow in 3D](./furrow-3d.md). One golf table runs a whole town, and the parties it sends out.
 
+## The opening: Hero alone
+
+Asked for on 2026-12-25: "start the game with only Hero, add an intro slice where we add more villagers to increase throughput".
+
+The game starts in the snow with one tent, one fire, one bell and one villager. Hero can do one thing per card, so every card says 1.
+
+1. **One plan on the table:** a cottage. Hero gathers its wood by hand at a fallen tree, because there is no woodlot yet.
+2. **The bell calls people in.** Whoever is on the road waits in the shade of the corner. When the shift ends one of them may join, or two if the shift had a streak of nine.
+3. **You choose who.** Tam brings wood, Fern food, Banks stone, Juniper builds. Drag them onto the town, tap them, or press Q, W or E. Until Banks joins, the second foundation has no face on it.
+4. **Everyone adds one to every card**, there and then: the numbers in the deal turn from 1 to 2 to 3 while you look at them, and what you had already collected stays.
+5. **It ends** when all five are there and the cottage stands. A slate shows every shift so far as a bar with the faces of who worked it. From there on it is the town below, with three plans to pick from, wild cards and discoveries.
+
+Whoever is not called in joins by themselves at the next bell, so the opening always ends. The camp thaws a little with each arrival, and is green when the opening is over.
+
+| Hands in line | Work per shift, looks a few cards ahead | Work per shift, plays any legal card |
+|---|---|---|
+| 1 | 36 | 20 |
+| 3 | 141 | 154 |
+| 5 | 397 | 236 |
+
+It takes three shifts, about 90 cards (bots, 12 games and 8 games). These are middle values, and a single shift swings a lot with the deal.
+
+**What it changed underneath.** One villager is now worth exactly one on a card, all through the game, so the store, the prices and the building work are counted in a new measure (food ×20/3, wood and stone ×6, work ×4). Later houses cost more than before, since a town of five starts faster than it used to. Saves from before are counted over, and their player is asked once whether to keep the town or start with only Hero.
+
 ## The loop
 
-1. **A shift lines up.** Half the town stands in line, and every card in the deal is loaded with their work: food, wood, stone or building, as strong as the people doing it. A shift has a set number of stock cards.
+1. **A shift lines up.** Up to five people all stand in line. In a bigger town it is half of them at a time, and the other half next. Every card in the deal is loaded with their work: food, wood, stone or building, one for each person and more for the good ones. A shift has a set number of stock cards.
 2. **You play golf.** Each card you play collects its tokens. A streak multiplies them.
 3. **The bell rings** when the stock runs out. The line goes to work and walks off the tokens you collected, while you already play the next shift.
 4. **The store pays for plans.** You drop a plan on any free lot and the builders do the rest.
@@ -26,7 +50,7 @@ No card shakes the screen or rings the bell. The bell belongs to the end of a sh
 
 ## The town growing up
 
-Camp, Hamlet, Village, Town. Each opens institutions, each with one keeper who suits it:
+Camp, Hamlet, Village, Town. Each opens institutions, each with one keeper who suits it. Cottages always leave a lot free for every house there can be only one of.
 
 | House | What it changes |
 |---|---|
@@ -84,8 +108,10 @@ Measured with bots, 12 games each, setting out every third shift or so (`npx vit
 
 | | Whisperwood, first try | All five cleared by |
 |---|---|---|
-| Plays any legal card | 50% | day 17 |
-| Looks a few cards ahead | 92% | day 14 |
+| Plays any legal card | 83% | day 20 |
+| Looks a few cards ahead | 100% | day 15 |
+
+The town alone, without parties: timber tower on day 4 or 5, great bell on day 7 (looks ahead) or day 10 (any legal card).
 
 Nobody has played it by hand for hours yet, so these numbers say it is winnable and rewards care, not that it feels right.
 
@@ -95,11 +121,11 @@ Nobody has played it by hand for hours yet, so these numbers say it is winnable 
 - The town in 3D: `world/stage.ts`. The road: `world/trail.ts`, with its places in `wildland.ts` and foes in `foes.ts`, all shaped in code.
 - Checks: `node tools/belltown-layout-playwright.cjs` (six screen sizes, mouse, touch and keys), `npx vitest run src/belltown`.
 - Pictures on the cards and plans are taken from the 3D shapes: `tools/belltown-art-playwright.cjs`, `tools/belltown-places-playwright.cjs`.
-- Start partway for a playtest, without touching the save: `?state=hamlet|night|town|tower|late|great`.
+- Start partway for a playtest, without touching the save: `?state=pair|crew|hamlet|night|town|tower|late|great`. `pair` is the opening with two people, `crew` the town right after it.
 
 ## Controls
 
-Drag or tap cards. Keys: 1 to 7 play a column, Space turns the stock, R lays a wild card, Q W E place a plan, D sets out, Escape closes. Hold Ctrl, or press Auto, to play on by itself. Drag the scene to look around, wheel or pinch to move closer.
+Drag or tap cards. Keys: 1 to 7 play a column, Space turns the stock, R lays a wild card, Q W E place a plan or call someone in, D sets out, Escape closes. Hold Ctrl, or press Auto, to play on by itself. Drag the scene to look around, wheel or pinch to move closer.
 
 ## Placeholders
 

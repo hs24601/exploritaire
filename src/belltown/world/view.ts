@@ -38,12 +38,13 @@ export function createView(calm: boolean) {
   }
   return {
     camera, focus, ground,
-    /** size: how far from the green the town reaches. planning: a plan is in hand, so hold still over the whole of it. */
+    /** size: how far from the green the town reaches, or nothing when there is only a camp. planning: a plan is in hand, so hold still over the whole of it. */
     update(dt: number, time: number, size: number, planning: boolean, night: boolean) {
-      const roomy = Math.max(8, size + 1.4);
+      const roomy = size ? Math.max(8, size + 1.4) : 1.5;
       let want: Shot = planning ? whole
         : night ? { x: CENTRE[0], z: CENTRE[1] + 0.6, turn: Math.sin(time * 0.05) * 10 * DEG, tilt: 17 * DEG, far: 15.5, lift: 1.5 }
-          : { x: CENTRE[0], z: CENTRE[1] + 0.8, turn: Math.sin(time * 0.045) * 9 * DEG, tilt: 29 * DEG, far: 12.5 + roomy * 0.86, lift: 0.7 };
+          // Hero alone stays in the picture between the fallen tree and the bell, on a narrow page too.
+          : { x: CENTRE[0] - (size ? 0 : 1.7 + upright * 1.5), z: CENTRE[1] + 0.8, turn: Math.sin(time * 0.045) * 9 * DEG, tilt: 29 * DEG, far: 12.5 + roomy * 0.86 + (size ? 0 : upright * 3), lift: 0.7 };
       let ease = planning ? 4 : 1.5;
       if (special && !planning) { special.left -= dt; special.shot.turn += special.spin * dt; if (special.left <= 0) special = null; else { want = special.shot; ease = 2; } }
       still = held ? 0 : still + dt;
