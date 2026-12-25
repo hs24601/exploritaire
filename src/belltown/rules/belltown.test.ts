@@ -274,11 +274,11 @@ describe('the whole game', () => {
     // A game from when every card rang the bell goes on in the same town, with a shift lined up.
     const { shift: _, queue: __, wilds: ___, ...old } = JSON.parse(JSON.stringify(game)); old.version = 1; for (const key of ['relics', 'cleared', 'trips', 'found', 'banked']) delete old.town[key]; old.town.folk.forEach((p: Record<string, unknown>) => { delete p.calling; delete p.level; delete p.gear; });
     const back = restore(JSON.stringify(old))!;
-    expect(back).toMatchObject({ version: 5, run: 0, queue: [], town: { day: game.town.day, store: game.town.store, folk: game.town.folk.map(p => ({ name: p.name, coat: p.coat, calling: p.calling, level: 1 })) } });
+    expect(back).toMatchObject({ version: 6, run: 0, queue: [], town: { day: game.town.day, store: game.town.store, folk: game.town.folk.map(p => ({ name: p.name, coat: p.coat, calling: p.calling, level: 1 })) } });
     expect(back.shift.crew.length).toBeGreaterThan(0); expect(ringOut(back).struck).toBe(1);
     // One from before anyone knew what they loved keeps its town, its cards and whatever is still being worked off.
     const last = JSON.parse(JSON.stringify(ringOut(game))); last.version = 3; last.queue.forEach((r: Record<string, unknown>) => { delete r.whole; }); last.town.folk.forEach((p: Record<string, unknown>) => { for (const key of ['love', 'sure', 'did', 'wears', 'pal']) delete p[key]; });
-    const kept = restore(JSON.stringify(last))!; expect(kept).toMatchObject({ version: 5, table: last.table, town: { places: game.town.places } }); expect(kept.town.folk.every(p => !p.sure && p.pal === -1 && !!p.love)).toBe(true); expect(settle(kept).queue).toEqual([]);
-    for (const broken of [null, '', '{', '{}', JSON.stringify({ ...game, version: 6 }), JSON.stringify({ ...game, town: { ...game.town, bell: 9 } }), JSON.stringify({ ...game, seats: [1] })]) expect(restore(broken)).toBeNull();
+    const kept = restore(JSON.stringify(last))!; expect(kept).toMatchObject({ version: 6, table: last.table, town: { places: game.town.places } }); expect(kept.town.folk.every(p => !p.sure && p.pal === -1 && !!p.love)).toBe(true); expect(settle(kept).queue).toEqual([]);
+    for (const broken of [null, '', '{', '{}', JSON.stringify({ ...game, version: 7 }), JSON.stringify({ ...game, town: { ...game.town, bell: 9 } }), JSON.stringify({ ...game, seats: [1] })]) expect(restore(broken)).toBeNull();
   });
 });

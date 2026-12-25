@@ -5,33 +5,37 @@ import { Face } from '../../furrow/ui/Tray';
 import { WILD, type Rank, type Table } from '../../hollow/rules/table';
 import { TIMES, powerOf } from '../rules/data';
 import { featOf, tokenOf, worthOf, type Game, type Token } from '../rules/game';
+import { TRICKS, flies, marked, type Hold } from '../rules/tricks';
 import { FeatMark, Glyph, TRADE_NAMES, TradeArt } from './bits';
+import { Fly, Frost, Goo, Moon, Roots, Spores, Wall } from './Tricks';
 
 /** A master card has a gilt corner, and wears its mark on the front. */
 export const TokenMark = ({ trade, n, feat }: Token) => <><em className={`bt-token is-${trade}${feat ? ' is-feat' : ''}`}><TradeArt trade={trade} /><b key={n}>{n}</b></em>{feat && <span className="bt-feat"><FeatMark feat={feat} /></span>}</>;
 /** A card of this shift, face up. */
 export const CardFace = ({ rank, token }: { rank: Rank; token?: Token }) => <><Face rank={rank} />{token && <TokenMark {...token} />}</>;
 
-type Deal = Pick<Game, 'seed' | 'shift' | 'run'>;
+type Deal = Pick<Game, 'seed' | 'shift' | 'run' | 'table'>;
 /** What a card at the front would bring just now changes with the streak and the shift. */
-export const useDeal = ({ seed, shift, run }: Deal): Deal => useMemo(() => ({ seed, shift, run }), [seed, shift, run]);
+export const useDeal = ({ seed, shift, run, table }: Deal): Deal => useMemo(() => ({ seed, shift, run, table }), [seed, shift, run, table]);
 
-export const Columns = memo(({ table, deal, refs, onDown, onKey }: {
-  table: Table; deal: Deal; refs: (column: number, el: HTMLButtonElement | null) => void; onDown: (event: PointerEvent, column: number, rank: Rank, token: Token) => void; onKey: (column: number) => void;
-}) => <div className="fw-columns bt-columns">
-  {table.columns.map((cards, column) => <div key={column} className={`fw-column${table.bound[column] ? ' is-bound' : ''}`} style={{ '--c': column } as CSSProperties}>
-    {table.bound[column] && <Roots />}
+/** What holds a column shut. */
+const Over = ({ hold }: { hold: Hold }) => (hold.by === 'stone' ? <Wall need={hold.need!} /> : hold.by === 'frost' ? <Frost /> : hold.by === 'root' ? <Roots /> : null);
+
+export const Columns = memo(({ table, deal, refs, onDown, onKey, onTurn }: {
+  table: Table; deal: Deal; refs: (column: number, el: HTMLButtonElement | null) => void; onDown: (event: PointerEvent, column: number, rank: Rank, token: Token) => void; onKey: (column: number) => void; /** A card that lies face down is turned over. */ onTurn: (column: number) => void;
+}) => { const { shift } = deal, moon = shift.trick?.kind === 'dark', lights = flies(shift); return <div className={`fw-columns bt-columns${shift.left === 0 ? ' is-done' : ''}`}>
+  {table.columns.map((cards, column) => { const hold = shift.holds?.[column], down = hold?.by === 'dark'; return <div key={column} className={`fw-column${hold && !down ? ' is-bound' : ''}`} style={{ '--c': column } as CSSProperties}>
+    {hold && <Over hold={hold} />}{lights.includes(column) && <Fly />}
     {cards.map((card, row) => {
-      const front = row === cards.length - 1, plain = tokenOf(deal, card.id), token = front ? { ...plain, n: worthOf(deal, card.id) } : plain, felled = front && deal.shift.felled?.includes(card.id);
-      return <button key={card.id} type="button" title={front && token.feat ? `${featOf(token.trade).name}. ${featOf(token.trade).tells}` : undefined} className={`fw-card${front ? '' : ' is-covered'}${token.feat ? ' has-feat' : ''}${felled ? ' is-felled' : ''}`} style={{ '--row': row } as CSSProperties} tabIndex={front ? 0 : -1} aria-hidden={!front}
-        ref={front ? el => refs(column, el) : undefined} aria-label={`Column ${column + 1}, ${rankLabel(card.rank)}, ${token.n} ${TRADE_NAMES[token.trade]}${token.feat ? `. ${featOf(token.trade).name}` : ''}`} onPointerDown={event => { if (front) onDown(event, column, card.rank, token); }}
-        onKeyDown={event => { if (front && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); onKey(column); } }}><Face rank={card.rank} /><TokenMark key={deal.shift.no} {...token} /></button>;
+      const front = row === cards.length - 1, plain = tokenOf(deal, card.id), token = front ? { ...plain, n: worthOf(deal, card.id) } : plain, felled = front && shift.felled?.includes(card.id);
+      if (moon && (!front || down)) return <button key={card.id} type="button" className={`fw-card is-moon${front ? '' : ' is-covered'}`} style={{ '--row': row } as CSSProperties} tabIndex={front ? 0 : -1} aria-hidden={!front} ref={front ? el => refs(column, el) : undefined} title={front ? TRICKS.dark.tells : undefined} aria-label={`Column ${column + 1}, face down. Turn it over`} onClick={() => { if (front) onTurn(column); }}><Moon /></button>;
+      const mark = marked(shift, deal.seed ^ shift.no, card.id), buds = shift.buds?.[card.id] ?? 0, half = shift.halves?.includes(card.id);
+      return <button key={card.id} type="button" title={!front ? undefined : hold ? TRICKS[hold.by].tells : mark ? TRICKS[mark].tells : token.feat ? `${featOf(token.trade).name}. ${featOf(token.trade).tells}` : undefined} className={`fw-card${front ? '' : ' is-covered'}${token.feat ? ' has-feat' : ''}${felled ? ' is-felled' : ''}${mark ? ` is-${mark}` : ''}${half ? ' is-half' : ''}${buds ? ` is-bud-${buds}` : ''}${front && !token.n ? ' is-spent' : ''}`} style={{ '--row': row } as CSSProperties} tabIndex={front ? 0 : -1} aria-hidden={!front}
+        ref={front ? el => refs(column, el) : undefined} aria-label={`Column ${column + 1}, ${rankLabel(card.rank)}, ${token.n} ${TRADE_NAMES[token.trade]}${token.feat ? `. ${featOf(token.trade).name}` : ''}${mark ? `. ${TRICKS[mark].name}` : ''}${hold ? `. ${TRICKS[hold.by].name}${hold.need ? ` until a streak of ${hold.need}` : ''}` : ''}`} onPointerDown={event => { if (front) onDown(event, column, card.rank, token); }}
+        onKeyDown={event => { if (front && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); onKey(column); } }}>{mark === 'spore' ? <Face key={card.rank} rank={card.rank} /> : <Face rank={card.rank} />}{mark === 'split' ? <Goo /> : mark === 'spore' ? <Spores /> : null}<TokenMark key={shift.no} {...token} /></button>;
     })}
-  </div>)}
-</div>);
-
-/** Roots hold a column fast until the one beside it is played from. */
-const Roots = () => <svg className="bt-roots" viewBox="0 0 84 104" preserveAspectRatio="none" aria-label="Held by roots. Play the column beside it to free it" role="img"><g fill="none" stroke="#4a2f22" strokeLinecap="round"><path d="M-4 98C22 88 20 58 44 50S74 22 88 8" strokeWidth="11" /><path d="M88 100C62 90 66 66 42 56S14 26-4 18" strokeWidth="9" /><path d="M30 108C34 90 52 84 60 66" strokeWidth="6" /></g><g fill="none" stroke="#8a5f42" strokeLinecap="round"><path d="M-4 95C20 85 18 56 42 48S72 20 86 6" strokeWidth="3" /><path d="M86 97C62 87 64 64 41 54" strokeWidth="2.500" /></g><path d="M20 74l-9-5M56 40l3-11M66 78l10-4" stroke="#d8b98a" strokeWidth="4" strokeLinecap="round" /></svg>;
+  </div>; })}
+</div>; });
 
 /** The streak, how many times over it counts, and what lies ahead on it. */
 export function Rail({ run, eased, steps, party }: { run: number; eased: boolean; steps: number[]; party?: boolean }) {

@@ -410,7 +410,7 @@ export function createStage(canvas: HTMLCanvasElement, pictures: Pictures, level
     sync, wind, strike, nod: crowd.nod, resize, step, update, view, scene, plan, lotAt, plain: spec.direct, follow, road,
     /** What the last beat on the road did, or nothing to set it out as it stands. */
     travel(trip: Trip, now: Town, beats: Beat[] | null) { const way = road(); if (beats) way.play(trip, now, beats); else way.sync(trip, now); },
-    lift(arm: Arm) { if (town) trail?.nod(arm, town); }, horn() { trail?.horn(); }, pinFoe: (el: HTMLElement, at: number, ours = false) => road().pin(el, at, ours), speak(el: HTMLElement | null) { floats = el; trail?.speak(el); },
+    lift(arm: Arm, who?: number) { if (town) trail?.nod(arm, town, who); }, horn() { trail?.horn(); }, pinFoe: (el: HTMLElement, at: number, ours = false) => road().pin(el, at, ours), speak(el: HTMLElement | null) { floats = el; trail?.speak(el); },
     /** Turning and closing in goes to whichever of the two is on show. */
     look: { grab(on: boolean) { (trail?.on ? trail.view : view).grab(on); }, drag(dx: number, dy: number) { (trail?.on ? trail.view : view).drag(dx, dy); }, zoom(by: number, x?: number, y?: number) { if (trail?.on) trail.view.zoom(by); else view.zoom(by, x, y); }, home() { (trail?.on ? trail.view : view).home(); } },
     start() { frame = requestAnimationFrame(tick); },

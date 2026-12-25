@@ -29,7 +29,7 @@ const FEAT_PATHS: Record<Feat, ReactNode> = {
 };
 export const FeatMark = ({ feat }: { feat: Feat }) => <svg className="fw-icon" viewBox="0 0 24 24" aria-hidden="true">{FEAT_PATHS[feat]}</svg>;
 
-type Glyph = 'bell' | 'folk' | 'bed' | 'wild' | 'plan' | 'heart' | 'break' | 'sign' | 'home' | 'horn' | 'strike' | 'slam' | 'sap' | 'bind';
+type Glyph = 'bell' | 'folk' | 'bed' | 'wild' | 'plan' | 'heart' | 'break' | 'sign' | 'home' | 'horn' | 'strike' | 'slam' | 'sap' | 'bind' | 'card' | 'chest' | 'spring' | 'shrine' | 'brute' | 'fight';
 const PATHS: Record<Glyph, ReactNode> = {
   bell: <><path d="M12 3a1.6 1.6 0 0 1 1.6 1.6c2.9.8 4.2 3.2 4.4 6.4.2 3 .8 4.3 2 5.5H4c1.2-1.2 1.8-2.5 2-5.5.2-3.2 1.5-5.6 4.4-6.4A1.6 1.6 0 0 1 12 3z" fill="currentColor" stroke="none" /><path d="M9.8 19a2.3 2.3 0 0 0 4.4 0z" fill="currentColor" stroke="none" /></>,
   folk: <path d="M12 12.5c2.6 0 4.5-2 4.5-4.7 0-1-.2-2.4-.6-4.3l-2.3 1.7a6 6 0 0 0-3.2 0L8.1 3.5c-.4 1.9-.6 3.3-.6 4.3 0 2.7 1.9 4.7 4.5 4.7zM4.5 21c.3-4.3 3.4-6.7 7.5-6.7s7.2 2.4 7.5 6.7z" fill="currentColor" stroke="none" />,
@@ -46,6 +46,13 @@ const PATHS: Record<Glyph, ReactNode> = {
   slam: <path d="M12 2l2.200 6 5.300-3.300-2 5.800 5 1.500-5 1.700 2 5.600-5.300-3.200L12 22l-2.200-5.900-5.300 3.200 2-5.600-5-1.700 5-1.500-2-5.800L9.800 8z" fill="currentColor" stroke="none" />,
   sap: <><path d="M12 3c3.500 4.500 5.500 7.500 5.500 10.500a5.500 5.500 0 0 1-11 0C6.500 10.500 8.500 7.500 12 3z" fill="currentColor" stroke="none" /><path d="M4 20.500 20 4" strokeWidth="2.600" /></>,
   bind: <path d="M7 21c0-5 1-7 5-9s5-5 5-9M4 13c3.500.3 5 2 5.500 5M20 11c-3.500.3-5 2-5.500 5M12 12c-1.500-3-3-4.500-6-5" strokeWidth="2.400" />,
+  // What lies down each way of a fork, and a card.
+  card: <path d="M6.500 2.500h11A1.500 1.500 0 0 1 19 4v16a1.500 1.500 0 0 1-1.500 1.500h-11A1.500 1.500 0 0 1 5 20V4a1.500 1.500 0 0 1 1.500-1.500z" fill="currentColor" stroke="none" />,
+  chest: <path d="M3 10.500C3 6.500 5.500 4.500 8 4.500h8c2.500 0 5 2 5 6v1h-7.500V10h-3v1.500H3zM3 13h7.500v2.500h3V13H21v6.500H3z" fill="currentColor" stroke="none" />,
+  spring: <><path d="M12 2.500c3 4 4.700 6.300 4.700 8.800a4.700 4.700 0 0 1-9.400 0c0-2.500 1.700-4.800 4.700-8.800z" fill="currentColor" stroke="none" /><path d="M3 20c2-1.800 4-1.800 6 0s4 1.800 6 0 4-1.800 6 0" strokeWidth="2.200" /></>,
+  shrine: <path d="M12 1.500l1.800 3.700 4 .5-3 2.800.8 4L12 10.500l-3.600 2 .8-4-3-2.800 4-.5zM4 21.500V14h3v2.500h10V14h3v7.500h-4.500v-2h-7v2z" fill="currentColor" stroke="none" />,
+  fight: <path d="M3 3l3.500.5L16 13l1.500-1.500 1.500 1.500-2 2 3.500 3.500-2 2L15 17l-2 2-1.500-1.500L13 16 3.500 6.500zM21 3l-.5 3.500-5 5-2.500-2.500 4.500-5.500zM8 14l2.500 2.500-1.500 1 1 1.500-1.500 1.500-2-2L3.500 21l-1-1L5 16.500l-2-2L4.500 13 6 14z" fill="currentColor" stroke="none" />,
+  brute: <path d="M12 2c5 0 8.500 3.500 8.500 8 0 2.700-1.200 4.500-3 5.800V19H15v-1.500h-1.500V19h-3v-1.500H9V19H6.500v-3.200C4.700 14.500 3.500 12.700 3.500 10 3.500 5.500 7 2 12 2zM8.500 9a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm7 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4z" fill="currentColor" fillRule="evenodd" stroke="none" />,
   bed: <path d="M3 6v13M3 16h18v3M21 16v-3.5a3 3 0 0 0-3-3h-7V16M7 13.2a1.9 1.9 0 1 0 0-3.8 1.9 1.9 0 0 0 0 3.8z" />,
 };
 export const Glyph = ({ name, className = '' }: { name: Glyph; className?: string }) => <svg className={`fw-icon ${className}`} viewBox="0 0 24 24" aria-hidden="true">{PATHS[name]}</svg>;

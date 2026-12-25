@@ -142,12 +142,20 @@ export function dress(place: PlaceId, kind: RoomKind, seed: number): Dressed {
     if (boss) for (const s of [-1, 1]) solid.push(root([[3.2 + s * 3.6, -0.3, -2.4], [3.2 + s * 3.3, 2.6, -3.4], [3.2 + s * 1.7, 4.9, -4.2], [3.2 - s * 0.6, 5.7, -4.6]], 0.6, 0.2, '#4a3450', 9));
   }
   if (kind === 'lost') { const l = lantern(3.1, -0.9); solid.push(...l.solid); glow.push(l.glow); lights.unshift(l.at); }
+  if (kind === 'shrine') {
+    // An old place somebody still sweeps: two uprights, a lintel, candles, and a star that never quite goes out.
+    const [x, z] = [2.4, -0.7], h = y(x, z); for (const s of [-1, 1]) mossy.push(stone(r, [0.24, 0.86, 0.26], 10).translate(x + s * 0.78, h + 0.8, z)); mossy.push(stone(r, [1.16, 0.2, 0.34], 10).translate(x, h + 1.72, z), stone(r, [0.62, 0.2, 0.42], 9).translate(x, h + 0.16, z));
+    for (const [dx, k] of [[-0.42, 0.26], [-0.22, 0.17], [0.3, 0.22], [0.48, 0.14]] as const) { solid.push(rod(0.045, 0.05, k, '#f5ecd2', { move: [x + dx, h + 0.34 + k / 2, z + 0.24] }, 7)); glow.push(ball(0.035, '#ffffff', { scale: [1, 1.9, 1], move: [x + dx, h + 0.42 + k, z + 0.24] }, 1)); }
+    glow.push(ball(0.15, '#ffffff', { move: [x, h + 1.02, z] }, 0), ball(0.15, '#ffffff', { turn: [0.6, 0.8, 0.4], move: [x, h + 1.02, z] }, 0)); lights.unshift([x, h + 1.1, z + 0.6]);
+  }
   if (kind === 'spring') {
     for (let i = 0; i < 13; i++) { const a = i * 0.483; mossy.push(stone(r, [0.24, 0.17, 0.2], 9).rotateY(r.next() * 6).translate(2.3 + Math.sin(a) * 1.12, 0.05, -0.55 + Math.cos(a) * 0.72)); }
     glow.push(tinted(new THREE.CircleGeometry(1.06, 28).rotateX(-Math.PI / 2).scale(1, 1, 0.65), '#ffffff', { move: [2.3, 0.07, -0.55], foot: 0 })); lights.unshift([2.3, 0.7, -0.5]);
   }
   return { solid: join(solid), mossy: mossy.length ? join(mossy) : null, glow: glow.length ? join(glow) : null, lights, pines, broads, height: y };
 }
+/** Where the road forks: a post with a board each way. */
+export const forkPost = () => join([rod(0.06, 0.08, 1.9, '#6b4527', { move: [0, 0.95, 0] }, 8), rod(0.09, 0.02, 0.14, '#7d5532', { move: [0, 1.95, 0] }, 8), ...([[1.52, 0.42, '#d9a24a', 0.10], [1.14, -0.4, '#c98a3a', -0.08]] as const).flatMap(([h, x, colour, tip]) => [box(0.96, 0.27, 0.06, colour, { turn: [0, 0, tip], move: [x, h, 0.08] }), box(0.2, 0.2, 0.06, colour, { turn: [0, 0, Math.PI / 4 + tip], move: [x + Math.sign(x) * 0.48, h + tip * 0.48 * Math.sign(x), 0.08] })]), ball(0.24, '#6a7a4a', { scale: [1.5, 0.4, 1], move: [0.1, 0.04, 0.05] }, 1)]);
 /** The chest: its box, and a lid that turns about its back edge. */
 export const chestShape = () => ({
   box: join([box(0.92, 0.42, 0.6, '#8a5a34', { move: [0, 0.21, 0] }), ...[-0.4, 0.4].map(x => box(0.09, 0.46, 0.64, '#e0a63a', { move: [x, 0.22, 0] })), box(0.18, 0.2, 0.06, '#f2c94c', { move: [0, 0.34, 0.32] }), box(0.78, 0.04, 0.46, '#ffd97a', { move: [0, 0.4, 0], foot: 0 })]),

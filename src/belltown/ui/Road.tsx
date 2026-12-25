@@ -4,21 +4,28 @@ import { Icon } from '../../furrow/ui/bits';
 import { GOODS } from '../rules/data';
 import { keptBy } from '../rules/folk';
 import { home, type Person, type Town } from '../rules/town';
-import { artOf, canGo, fit, gearName, knows, levelOf, partySize, rating, reachable, volunteers, type Tale, type Trip } from '../rules/trip';
-import { CHARMS, FOES, METALS, PAIR, PLACES, ROLES, WEAPONS, WILDS, type PlaceId, type RoomKind } from '../rules/wilds';
+import { artOf, canGo, fit, gearName, knows, lengthOf, levelOf, partySize, rating, reachable, volunteers, type Tale, type Trip } from '../rules/trip';
+import { CHARMS, FOES, METALS, PAIR, PLACES, ROLES, ROOMS, WEAPONS, WILDS, type PlaceId, type RoomKind } from '../rules/wilds';
 import { Glyph, GoodArt, PlaceArt } from './bits';
 import { Face } from './Folk';
 
-const ROOM: Record<RoomKind, string> = { fight: 'A fight', brute: 'A hard fight', chest: 'A chest', spring: 'A spring', lost: 'Someone lost', boss: 'The boss' };
+export const RoomArt = ({ room }: { room: RoomKind }) => <Glyph name={room === 'lost' ? 'folk' : room === 'boss' ? 'brute' : room} />;
+/** The road forks. Tap a board to send them that way; at the end of the town's shift they choose for themselves. */
+export function Fork({ trip, onWay, onHome }: { trip: Trip; onWay: (way: number) => void; onHome: () => void }) {
+  return <div className="bt-road bt-fork" role="group" aria-label={`The road through ${WILDS[trip.place].name} forks`}>
+    {trip.ahead.map((room, i) => <button key={room} type="button" className="bt-way" title={ROOMS[room].tells} onClick={() => onWay(i)}><RoomArt room={room} /><span><b>{ROOMS[room].name}</b><small>{ROOMS[room].tells}</small></span></button>)}
+    <button type="button" className="bt-back" aria-label="Head home" title="Head home with everything they carry" onClick={onHome}><Glyph name="home" /></button>
+  </div>;
+}
 /** The town's end of the road: a way out while everyone is home, and how the party is doing once they are not. */
 export function Sign({ town, trip, onOpen, onHome }: { town: Town; trip: Trip | null; onOpen: () => void; onHome: () => void }) {
   if (!trip) {
     const ready = canGo(town, volunteers(town));
     return ready || town.trips ? <button type="button" className="bt-road is-sign" disabled={!ready} title={ready ? 'Send a party beyond the town' : 'Everyone fit to go is resting, or needed here'} onClick={onOpen}><Glyph name="sign" /><b>Set out</b></button> : null;
   }
-  const { name, rooms } = WILDS[trip.place], busy = trip.stage === 'fight';
+  const { name } = WILDS[trip.place], busy = trip.stage === 'fight', rooms = Array.from({ length: lengthOf(trip.place) }, (_, i) => trip.path[i] ?? (i + 1 === lengthOf(trip.place) ? 'boss' : undefined));
   return <div className="bt-road" aria-label={`The party is in ${name}, room ${Math.max(1, trip.room + 1)} of ${rooms.length}`}>
-    <span><b>{name}</b><span className="bt-rooms">{rooms.map((room, i) => <i key={i} title={ROOM[room]} className={`${i < trip.room ? 'is-past' : i === trip.room ? 'is-here' : ''}${room === 'boss' ? ' is-boss' : ''}`} />)}</span></span>
+    <span><b>{name}</b><span className="bt-rooms">{rooms.map((room, i) => <i key={i} title={room && ROOMS[room].name} className={`${i < trip.room ? 'is-past' : i === trip.room ? 'is-here' : ''}${room === 'boss' ? ' is-boss' : ''}`} />)}</span></span>
     <button type="button" className="bt-back" disabled={busy} aria-label="Head home" title={busy ? 'They are in the middle of a fight' : 'Head home with everything they carry'} onClick={onHome}><Glyph name="home" /></button>
   </div>;
 }
@@ -32,7 +39,7 @@ export function SetOut({ town, onGo, onClose }: { town: Town; onGo: (place: Plac
   const open = PLACES.filter(place => reachable(town, place)), size = partySize(town);
   // The newest place they have not cleared, unless there is none.
   const [place, setPlace] = useState<PlaceId>(() => open.find(p => !town.relics.includes(p)) ?? open[open.length - 1]), [who, setWho] = useState(() => volunteers(town)), [on, setOn] = useState<number | null>(null), [page, setPage] = useState(0);
-  const { rooms, boss, relic, gives, delve } = WILDS[place], level = levelOf({ place, stars: town.cleared[place] ?? 0 }), mean = who.reduce((sum, id) => sum + rating(town.folk[id]), 0) / Math.max(1, who.length);
+  const { boss, relic, gives, delve } = WILDS[place], level = levelOf({ place, stars: town.cleared[place] ?? 0 }), mean = who.reduce((sum, id) => sum + rating(town.folk[id]), 0) / Math.max(1, who.length);
   const [narrow] = useState(() => matchMedia('(max-width: 640px)').matches), per = narrow ? 8 : 7;
   const able1 = home(town).filter(fit).sort((a, b) => +who.includes(b.id) - +who.includes(a.id) || rating(b) - rating(a) || a.id - b.id), [order] = useState(() => able1.map(p => p.id)), pages = Math.ceil(order.length / per), shown = order.slice(page * per, page * per + per).map(id => town.folk[id]);
   const swap = (id: number) => { setOn(id); setWho(old => (old.includes(id) ? old.filter(n => n !== id) : [...(old.length >= size ? old.slice(1) : old), id])); };
@@ -41,7 +48,7 @@ export function SetOut({ town, onGo, onClose }: { town: Town; onGo: (place: Plac
     <button type="button" className="fw-close" aria-label="Close" onClick={onClose}><Icon name="close" /></button>
     <h2>Set out</h2>
     <ul className="bt-places">{PLACES.map(id => { const known = open.includes(id), stars = town.cleared[id] ?? 0; return <li key={id}><button type="button" disabled={!known} className={id === place ? 'is-on' : ''} aria-label={known ? `${WILDS[id].name}, level ${levelOf({ place: id, stars })}` : 'Not found yet'} onClick={() => setPlace(id)}><PlaceArt place={id} /><b>{known ? levelOf({ place: id, stars }) : '?'}</b>{town.relics.includes(id) && <Icon name="star" />}</button></li>; })}</ul>
-    <p className="bt-about"><b>{WILDS[place].name}</b> {delve ? 'Delve' : 'Trail'}, level {level}, {rooms.length} rooms. {FOES[boss].name} waits at the end. {town.relics.includes(place) ? `Harder than last time, with better gear.` : `${relic}: ${gives.toLowerCase()}.`}</p>
+    <p className="bt-about"><b>{WILDS[place].name}</b> {delve ? 'Delve' : 'Trail'}, level {level}, {lengthOf(place)} rooms. {FOES[boss].name} waits at the end. {town.relics.includes(place) ? `Harder than last time, with better gear.` : `${relic}: ${gives.toLowerCase()}.`}</p>
     <ul className="bt-people">{shown.map(person => <li key={person.id}><button type="button" className={who.includes(person.id) ? 'is-on' : ''} aria-pressed={who.includes(person.id)} onClick={() => swap(person.id)}><Face person={person} /><b>{person.name}</b><small>{ROLES[person.calling].brief ?? ROLES[person.calling].name} {person.level}</small></button></li>)}</ul>
     {pages > 1 && <nav className="bt-pages"><button type="button" className="fw-button" disabled={!page} onClick={() => setPage(page - 1)}>Back</button><span>{page + 1} of {pages}</span><button type="button" className="fw-button" disabled={page >= pages - 1} onClick={() => setPage(page + 1)}>More</button></nav>}
     <p className="bt-about" role="status">{on !== null ? able(town.folk[on]) : <>{who.length} of {size} go. {who.length < PAIR ? 'Nobody goes alone.' : !canGo(town, who) ? 'Four have to stay and mind the town.' : <>{odds}{keptBy(town, 'guild') ? '' : ' A guild hall would send one more, and further.'}</>}</>}</p>

@@ -1,10 +1,10 @@
 // Sends bot parties beyond Belltown until all five places are cleared, to tune src/belltown/rules/wilds.ts.
 //   npx vite-node tools/belltown-trips-sim.ts [games] [novice|casual|planner] [log|quiet] [levels below a place the party still dares it, 2]
-import { build, depart, draw, newGame, onward, play, plays, wild, work, type Game } from '../src/belltown/rules/game';
+import { build, choose, depart, draw, newGame, onward, play, plays, wild, work, type Game } from '../src/belltown/rules/game';
 import { bestLot, canBegin } from '../src/belltown/rules/town';
-import { canGo, levelOf, moving, rating, reachable, roomOf, volunteers } from '../src/belltown/rules/trip';
+import { canGo, leaning, levelOf, moving, rating, reachable, roomOf, volunteers } from '../src/belltown/rules/trip';
 import { PLACES, WILDS, type PlaceId } from '../src/belltown/rules/wilds';
-import { plan } from '../src/furrow/rules/solver';
+import { think } from '../src/belltown/rules/wits';
 import { noise } from '../src/hollow/rules/table';
 
 const GAMES = Number(process.argv[2] ?? 6), STYLE = (process.argv[3] ?? 'casual') as 'novice' | 'casual' | 'planner', LOG = process.argv[4] === 'log', GAP = Number(process.argv[5] ?? 2), DAYS = 26;
@@ -26,6 +26,7 @@ for (let g = 0; g < GAMES; g++) {
         if (LOG && !g) console.log(`Day ${game.town.day}: ${WILDS[place].name} (level ${levelOf(game.trip!)}) with ${who.map(id => { const p = game.town.folk[id]; return `${p.name} ${p.calling} ${p.level} [${p.gear.arm}/${p.gear.coat}]`; }).join(', ')}`);
       }
     }
+    if (game.trip?.stage === 'fork') { const way = STYLE === 'novice' ? Math.floor(noise(game.seed, game.beaten) * 2) : leaning(game.trip); game = choose(game, way); continue; }
     if (game.trip && moving(game.trip)) {
       const { trip } = game, room = roomOf(trip);
       game = onward(game);
@@ -35,8 +36,8 @@ for (let g = 0; g < GAMES; g++) {
     }
     if (game.queue.length && (game.queue.length > 1 || (game.steps * 2) / 3 < game.town.total.cards + game.shift.cards)) { game = work(game); continue; }
     const open = plays(game);
-    if (!open.length) { if (LOG && !g && game.shift.party && !game.shift.pulls) console.log(`  round ${game.trip!.rounds + 1}: ${game.shift.cards} cards, ${JSON.stringify(game.shift.got)}, breaks ${game.shift.breaks}, hp ${game.trip!.party.map(f => `${f.hp}/${f.max}`)}, foes ${game.trip!.foes.map(f => `${f.kind} ${f.hp}`)}`); game = game.wilds && game.run >= (STYLE === 'novice' ? 1 : 4) ? wild(game, 0) : draw(game); }
-    else { const pick = STYLE === 'novice' ? open[Math.floor(noise(game.seed, game.turned * 50 + game.run) * open.length)] : plan(game, STYLE === 'casual' ? 2 : 6, STYLE === 'casual' ? 60 : 300)!; if (game.shift.party) away++; game = play(game, pick.column, pick.seat); }
+    if (!open.length) { if (LOG && !g && game.shift.party && (!game.shift.pulls || !game.shift.left)) console.log(`  round ${game.trip!.rounds + 1}: ${game.shift.cards} cards, ${JSON.stringify(game.shift.got)}, breaks ${game.shift.breaks}, hp ${game.trip!.party.map(f => `${f.hp}/${f.max}`)}, dealt ${JSON.stringify(game.shift.dealt)}, foes ${game.trip!.foes.map(f => `${f.kind} ${f.hp}`)}`); game = game.wilds && game.shift.left !== 0 && game.run >= (STYLE === 'novice' ? 1 : 4) ? wild(game, 0) : draw(game); }
+    else { const pick = STYLE === 'novice' ? open[Math.floor(noise(game.seed, game.turned * 50 + game.run) * open.length)] : think(game, STYLE === 'casual' ? 2 : 6, STYLE === 'casual' ? 60 : 300)!; if (game.shift.party) away++; game = play(game, pick.column, pick.seat); }
   }
   cleared.push(game.town.relics.length === PLACES.length ? game.town.day : DAYS + 1); cards.push(away);
 }

@@ -35,7 +35,7 @@ function Holding({ stage, trip, town, who }: { stage: Stage | null; trip: Trip; 
   return <div ref={el} className={`f3-pin bt-holding${one.hp < one.max * 0.35 ? ' is-low' : ''}`}><span className="bt-hp" role="img" aria-label={`${name}: ${one.hp} of ${one.max}`}><i style={{ width: `${one.hp / one.max * 100}%` }} /></span></div>;
 }
 
-export function World({ trip, beats, beaten, away, horn, town, ring, rings, line, cards, got, power, struck, tone, crew, planning, over }: { trip: Trip | null; beats: Beat[]; beaten: number; /** The road is on show, not the town. */ away: boolean; /** It is the party that is in line. */ horn: boolean; town: Town; ring: Ring | null; rings: number; /** Who is waiting for the bell. */ line: number[]; cards: number; /** What the cards have brought so far. */ got: Tally; /** How strong the streak is. */ power: number; struck: number; tone: number; /** Who has just been rung for. */ crew: number[]; planning: Kind | null; over: number }) {
+export function World({ trip, beats, beaten, away, horn, town, ring, rings, line, cards, got, to, power, struck, tone, crew, planning, over }: { trip: Trip | null; beats: Beat[]; beaten: number; /** The road is on show, not the town. */ away: boolean; /** It is the party that is in line. */ horn: boolean; town: Town; ring: Ring | null; rings: number; /** Who is waiting for the bell. */ line: number[]; cards: number; /** What the cards have brought so far. */ got: Tally; /** Who had the last card of the party's shift. */ to?: number; /** How strong the streak is. */ power: number; struck: number; tone: number; /** Who has just been rung for. */ crew: number[]; planning: Kind | null; over: number }) {
   const host = useRef<HTMLElement>(null), canvas = useRef<HTMLCanvasElement>(null), floats = useRef<HTMLDivElement>(null), latest = useRef(town);
   latest.current = town;
   const { scene: stage, trouble, round } = useScene(host, canvas, async (drawing, level, calm) => {
@@ -59,7 +59,7 @@ export function World({ trip, beats, beaten, away, horn, town, ring, rings, line
   // Every card draws the bell a little further back, and the end of the shift lets it go.
   const rung = useRef(struck), had = useRef(got), party = useRef(horn);
   useLayoutEffect(() => {
-    const trade = TRADES.find(t => got[t] > had.current[t]), arm = ARMS.find(a => got[a] > had.current[a]); had.current = got; if (trade) stage?.nod(trade); if (arm) stage?.lift(arm);
+    const trade = TRADES.find(t => got[t] > had.current[t]), arm = ARMS.find(a => got[a] > had.current[a]); had.current = got; if (trade) stage?.nod(trade); if (arm) stage?.lift(arm, to);
     if (rung.current !== struck) { rung.current = struck; if (party.current) stage?.horn(); else stage?.strike(tone, crew); }
     party.current = horn; stage?.wind(horn ? [] : line, horn ? 0 : cards, power);
   }, [stage, line.join(), cards, power, struck, horn]);

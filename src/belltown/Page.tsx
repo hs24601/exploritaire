@@ -1,7 +1,6 @@
 // Belltown: a town that runs on golf. The villagers in line load the cards with work; when the bell rings they go and do what was collected, while the next shift is played for.
 import { useCallback, useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react';
 import { useReceiptFlight } from '../components/useReceiptFlight';
-import { plan as pickPlay } from '../furrow/rules/solver';
 import { Icon, clock } from '../furrow/ui/bits';
 import { Seat } from '../furrow/ui/Tray';
 import { WILD, type Rank } from '../hollow/rules/table';
@@ -10,18 +9,20 @@ import { useAuto } from '../hollow/ui/useAuto';
 import { useDrag } from '../village/ui/drag';
 import { AGES, FEATS, FINDS, GOODS, MASTER, TRADES, powerOf, type Kind, type Trade } from './rules/data';
 import { SETS, skillOf, stepsOf, wanted } from './rules/folk';
-import { build, depart, draw, newGame, onward, play, plays, turnBack, wild, work, type Game, type Token } from './rules/game';
+import { build, choose, depart, draw, newGame, onward, play, plays, turnBack, turnOver, wild, work, type Game, type Token } from './rules/game';
 import { BELL, beds, bestLot, canBegin, holds, planOf, type Town } from './rules/town';
 import { canGo, moving, threat, volunteers, type Beat } from './rules/trip';
+import { TRICKS } from './rules/tricks';
 import type { PlaceId } from './rules/wilds';
+import { think } from './rules/wits';
 import { checkpoint, load, save } from './save';
 import { Count, FeatMark, GOOD_NAMES, Glyph, GoodArt, PlanArt, TradeArt } from './ui/bits';
 import { CardFace, Columns, Hand, Rail, WildFace, useDeal } from './ui/Cards';
 import { flyTokens } from './ui/flyTokens';
 import { Face, Folk } from './ui/Folk';
-import { Home, SetOut, Sign } from './ui/Road';
+import { Fork, Home, SetOut, Sign } from './ui/Road';
 import { Great, Supper } from './ui/Sheets';
-import { Pile, Plans, Tokens } from './ui/Side';
+import { Own, Pile, Plans, Tokens } from './ui/Side';
 import { World } from './ui/World';
 import '../furrow/furrow.css';
 import '../furrow3d/furrow3d.css';
@@ -52,7 +53,7 @@ const STEP = 1100, HASTE = 220;
 /** The bell has to swing before anyone hears it, and supper takes a while. */
 const HEARD = 900, SUPPER_LASTS = 4200;
 /** On the road: how long a stretch of walking takes, a beat of a fight, and a look at how it ended before the town comes back. */
-const WALK = 2300, BEAT = 560, LINGER = 1700, TRIUMPH = 3600;
+const WALK = 2300, BEAT = 560, LINGER = 1700, TRIUMPH = 3600, PONDER = 7000;
 interface Word { text: string; id: string; long?: boolean; art?: ReactNode }
 /** What the town has to say about the last step of work, the most telling first. */
 function news({ ring, town, steps }: Game, was: Town): Word[] {
@@ -75,6 +76,7 @@ export function Belltown({ settings }: { settings?: ReactNode }) {
   const [game, setGame] = useState(start), now = useRef(game), live = useCallback(() => now.current, []);
   // What there is to say waits its turn.
   const [words, setWords] = useState<Word[]>(() => (game.steps || preview ? [] : [{ text: 'Whoever lines up at the bell loads your cards with work. Ring it, and they go and do what you collected.', id: 'first', long: true }])), say = words[0] ?? null;
+  const taught = useRef<string>('');
   const act = useCallback((move: (game: Game) => Game) => {
     const before = now.current, after = move(before);
     if (after === before) return false;
@@ -84,10 +86,15 @@ export function Belltown({ settings }: { settings?: ReactNode }) {
     const { gift } = after, more = after.steps > before.steps ? news(after, before.town) : [];
     if (after.gifts > before.gifts && gift) setWords(old => [gift.kind === 'break' ? { text: 'You will break its next move', id: `g${after.gifts}`, art: <Glyph name="break" /> } : gift.kind === 'wild' ? { text: 'A wild card', id: `g${after.gifts}`, art: <Glyph name="wild" /> } : { text: `${FINDS[gift.find].name}. ${FINDS[gift.find].tells}`, id: `g${after.gifts}`, long: true, art: FINDS[gift.find].plan ? <PlanArt kind={FINDS[gift.find].plan!} /> : <TradeArt trade={FINDS[gift.find].helps ?? 'build'} /> }, ...old.slice(1, 4)]);
     else if (more.length) setWords(old => [...old, ...more].slice(0, 5));
+    // The first time a deal turns strange, it says how.
+    const { trick } = after.shift, key = trick && `${after.trip?.seed}${trick.kind}`;
+    if (trick && key !== taught.current) { taught.current = key!; setWords(old => [{ text: `${TRICKS[trick.kind].name}. ${TRICKS[trick.kind].tells}`, id: `t${after.struck}`, long: true }, ...old.slice(0, 3)]); }
     return true;
   }, []);
   const host = useRef<HTMLElement>(null), cards = useRef<(HTMLButtonElement | null)[]>([]), seats = useRef<(HTMLElement | null)[]>([]), pile = useRef<HTMLElement | null>(null);
   const flight = useReceiptFlight(host), drag = useDrag();
+  /** With keys, a foundation can be named before the card that goes there. */
+  const [aim, setAim] = useState<number | null>(null);
   const [landing, setLanding] = useState<{ seat: number; was: Rank } | null>(null);
   const [menu, setMenu] = useState(false), [book, setBook] = useState(false), [sure, setSure] = useState(false), [quiet, setQuiet] = useState(isMuted);
   const { town } = game, [cheered, setCheered] = useState(town.sung > 0 && params.get('state') !== 'great'), [bow, setBow] = useState(false);
@@ -110,14 +117,16 @@ export function Belltown({ settings }: { settings?: ReactNode }) {
   }, [working, still, game.steps, act, live]);
 
   /* The party goes its own way too, a beat at a time, and the page follows them while something is happening out there. */
-  const { trip, tale } = game, away = !!trip && moving(trip), watch = !!trip && (away || !!game.shift.party), [onRoad, setOnRoad] = useState(watch), [told, setTold] = useState(0), [setting, setSetting] = useState(false), triumph = !trip && !!tale?.won;
+  const { trip, tale } = game, away = !!trip && moving(trip), forked = trip?.stage === 'fork', watch = !!trip && (away || !!game.shift.party), [onRoad, setOnRoad] = useState(watch), [told, setTold] = useState(0), [setting, setSetting] = useState(false), triumph = !trip && !!tale?.won;
   useEffect(() => {
     if (!away || menu || book) return;
     const { trip, beats } = live(), first = trip!.stage === 'walk' && trip!.room < 0, slow = beats.filter(b => b.kind === 'level' || b.kind === 'gear' || b.kind === 'loot' || b.kind === 'found').length;
     const timer = window.setTimeout(() => act(onward), first ? 500 : trip!.stage === 'walk' ? WALK + slow * 260 : beats.some(b => b.kind === 'hit' || b.kind === 'blow' || b.kind === 'art') ? BEAT : 1000);
     return () => clearTimeout(timer);
   }, [away, menu, book, game.beaten, act, live]);
-  useEffect(() => { if (watch) { setOnRoad(true); return; } const timer = window.setTimeout(() => setOnRoad(false), triumph ? TRIUMPH : LINGER); return () => clearTimeout(timer); }, [watch, triumph]);
+  useEffect(() => { if (watch) { setOnRoad(true); return; } const timer = window.setTimeout(() => setOnRoad(false), triumph ? TRIUMPH : forked ? PONDER : LINGER); return () => clearTimeout(timer); }, [watch, triumph, forked]);
+  // Whoever plays on without choosing a way is shown what they are playing for.
+  useEffect(() => { if (forked && !watch && game.shift.cards) { const timer = window.setTimeout(() => setOnRoad(false), LINGER); return () => clearTimeout(timer); } }, [forked, watch, game.shift.cards > 0]);
   const go = useCallback((place: PlaceId, who: number[]) => { if (act(g => depart(g, place, who))) sound.horn(); setSetting(false); }, [act]);
   // The story waits until they are back, and is put away by itself in the end.
   const story = tale && !onRoad && told !== game.tales ? tale : null;
@@ -129,8 +138,9 @@ export function Belltown({ settings }: { settings?: ReactNode }) {
       if (!matchMedia('(prefers-reduced-motion: reduce)').matches) cards.current[column]?.animate([{ translate: '0' }, { translate: '-5px' }, { translate: '5px' }, { translate: '0' }], { duration: 160 });
       return;
     }
-    // A card that fits both foundations goes where the longer run is.
-    const pick = open.length > 1 ? pickPlay(at, 5, 200, column)!.seat : open[0].seat;
+    // A card that fits several foundations goes where the longer run is.
+    const pick = open.length > 1 ? think(at, 5, 200, column)!.seat : open[0].seat;
+    setAim(null);
     setLanding({ seat: pick, was: at.seats[pick] });
     const mark = (from ?? cards.current[column])?.querySelector('.bt-token') ?? null, was = at.shift.got;
     flight.fly(cards.current[column], seats.current[pick], from);
@@ -142,6 +152,7 @@ export function Belltown({ settings }: { settings?: ReactNode }) {
     flight.fly(pile.current, seats.current[0], from);
     act(draw);
   }, [act, live, flight.fly]);
+  const turnUp = useCallback((column: number) => { if (act(g => turnOver(g, column))) sound.draw(); }, [act]);
   /** A wild card goes where it was dropped, or on the foundation that has nowhere left to go. */
   const ease = useCallback((seat?: number) => { const at = live(), stuck = at.seats.findIndex((rank, i) => rank !== WILD && !plays(at).some(p => p.seat === i)); act(g => wild(g, seat ?? Math.max(0, stuck < 0 ? at.seats.findIndex(rank => rank !== WILD) : stuck))); }, [act, live]);
   /** Mark out a site: where it was dropped, or wherever the town thinks best. */
@@ -159,31 +170,38 @@ export function Belltown({ settings }: { settings?: ReactNode }) {
   const onPlan = (event: PointerEvent, kind: Kind) => drag.begin(event, { kind: 'plan', id: kind, ghost: <span className="bt-held"><PlanArt kind={kind === 'tower' && town.bell > 1 ? 'great' : kind} /></span>, width: 92, height: 92 },
     (_, at) => { if (at.drop === 'town' && at.index >= 0) place(kind, at.index); }, () => place(kind));
 
-  const auto = useAuto(() => pickPlay(live()), send, menu || book || setting || (won && bow), () => flight.busyRef.current);
+  const auto = useAuto(() => think(live()), send, menu || book || setting || (won && bow), () => flight.busyRef.current);
   useEffect(() => {
     const down = (event: KeyboardEvent) => {
       if (event.ctrlKey || event.metaKey || event.altKey || event.repeat || event.defaultPrevented) return;
       if (event.key === 'Escape') { setMenu(false); setBook(false); setSetting(false); setTold(live().tales); return; }
       if (menu || book || setting) return;
       const letter = event.key.toLowerCase(), key = 'qwe'.indexOf(letter);
-      if (event.key >= '1' && event.key <= '7') send(Number(event.key) - 1);
+      const own = 'zxcv'.indexOf(letter);
+      if (event.key >= '1' && event.key <= '7') { const column = Number(event.key) - 1; if (live().shift.holds?.[column]?.by === 'dark') turnUp(column); else send(column, aim ?? undefined); }
+      else if (event.key.length === 1 && own >= 0 && own < live().seats.length) setAim(aim === own ? null : own);
       else if (event.code === 'Space' && !(event.target as Element).closest?.('button')) { event.preventDefault(); turn(); }
       else if (letter === 'r') ease();
       else if (letter === 'd' && !live().trip && canGo(live().town, volunteers(live().town))) setSetting(true);
-      else if (event.key.length === 1 && key >= 0 && live().town.offer[key]) place(live().town.offer[key]);
+      else if (event.key.length === 1 && key >= 0 && live().trip?.stage === 'fork' && live().trip!.ahead[key]) act(g => choose(g, key));
+      else if (event.key.length === 1 && key >= 0 && !live().shift.party && live().town.offer[key]) place(live().town.offer[key]);
     };
     window.addEventListener('keydown', down);
     return () => window.removeEventListener('keydown', down);
-  }, [menu, book, setting, send, turn, place, ease, live]);
+  }, [menu, book, setting, send, turn, turnUp, place, ease, live, act, aim]);
+  useEffect(() => setAim(null), [game.shift.no]);
 
   const planning = drag.dragging?.kind === 'plan' ? drag.dragging.id as Kind : null, over = planning && drag.over?.drop === 'town' ? drag.over.index : -1;
   const { shift, queue } = game, deal = useDeal(game), marks = stepsOf(town);
   // Whoever is still finishing the last shift joins the line when they are done.
   const line = shift.crew.filter(id => !queue.some(rung => rung.crew.includes(id)));
   const site = town.places.find(p => p.kind === 'tower');
+  const landed = (seat: number) => (landing?.seat === seat && flight.traveling ? landing.was : null);
+  // The party's foundations stand on both sides of the cards, two and two when there are four of them.
+  const left = game.seats.length > 3 ? 2 : 1, own = (from: number, to: number) => game.seats.slice(from, to).map((_, i) => <Own key={from + i} game={game} seat={from + i} was={landed(from + i)} aimed={aim === from + i} refTo={el => { seats.current[from + i] = el; }} />);
   const road = onRoad && !planning, facing = shift.party && trip ? threat(trip) : null;
-  return <main ref={host} className={`fw-app is-3d bt-app${road ? ' is-road' : town.night ? ' is-dream' : ''}${planning ? ' is-planning' : ''}${over >= 0 ? ' is-over' : ''}`}>
-    <World trip={trip} beats={game.beats} beaten={game.beaten} away={road} horn={!!shift.party} town={town} ring={game.ring} rings={game.steps} line={line} cards={shift.cards} got={shift.got} power={powerOf(game.run, marks)} struck={game.struck} tone={game.tone} crew={game.queue[game.queue.length - 1]?.crew ?? []} planning={planning} over={over} />
+  return <main ref={host} className={`fw-app is-3d bt-app${shift.party ? ` is-party is-${game.seats.length}-up` : ''}${road ? ' is-road' : town.night ? ' is-dream' : ''}${planning ? ' is-planning' : ''}${over >= 0 ? ' is-over' : ''}`}>
+    <World trip={trip} beats={game.beats} beaten={game.beaten} away={road} horn={!!shift.party} town={town} ring={game.ring} rings={game.steps} line={line} cards={shift.cards} got={shift.got} to={shift.party ? shift.crew[shift.to ?? 0] ?? shift.crew[0] : undefined} power={powerOf(game.run, marks)} struck={game.struck} tone={game.tone} crew={game.queue[game.queue.length - 1]?.crew ?? []} planning={planning} over={over} />
     <header className="fw-top">
       <div className="fw-day"><Icon name={town.night || town.minute >= 1140 ? 'night' : 'sun'} /><b>Day {town.day}</b><span>{town.night ? 'Night' : clock(town.minute)}</span></div>
       <ul className="fw-purse"><li><button type="button" className="bt-open" title="Who lives here" aria-label={`Who lives here. ${town.folk.length} people, ${beds(town)} beds`} onClick={() => setBook(true)}><Glyph name="folk" /><b key={town.folk.length}>{town.folk.length}</b><small>/{beds(town)}</small></button></li>
@@ -200,17 +218,17 @@ export function Belltown({ settings }: { settings?: ReactNode }) {
     {story && <Home tale={story} town={town} onClose={() => setTold(game.tales)} />}
     <footer className="fw-tray">
       <Rail run={game.run} eased={game.eased} steps={marks} party={shift.party} />
-      <Sign town={town} trip={trip} onOpen={() => setSetting(true)} onHome={() => act(turnBack)} />
+      {trip && forked ? <Fork trip={trip} onWay={way => act(g => choose(g, way))} onHome={() => act(turnBack)} /> : <Sign town={town} trip={trip} onOpen={() => setSetting(true)} onHome={() => act(turnBack)} />}
       <Hand wilds={game.wilds} onDown={onWild} onKey={() => ease()} />
       <div className="fw-left">
         <Tokens shift={shift} left={queue.length ? queue[0].steps / queue[0].whole : 0} needs={facing ? { sword: facing.hp, shield: facing.hurt } : undefined} />
         <Pile shift={shift} struck={game.struck} refTo={el => { pile.current = el; }} onDown={onStock} onKey={() => turn()} />
-        <Seat game={game} seat={0} was={landing?.seat === 0 && flight.traveling ? landing.was : null} refTo={el => { seats.current[0] = el; }} />
+        {shift.party ? own(0, left) : <Seat game={game} seat={0} was={landed(0)} refTo={el => { seats.current[0] = el; }} />}
       </div>
-      <Columns table={game.table} deal={deal} refs={refs} onDown={onCard} onKey={send} />
+      <Columns table={game.table} deal={deal} refs={refs} onDown={onCard} onKey={send} onTurn={turnUp} />
       <div className="fw-right">
-        <Seat game={game} seat={1} was={landing?.seat === 1 && flight.traveling ? landing.was : null} refTo={el => { seats.current[1] = el; }} />
-        <Plans town={town} onDown={onPlan} onKey={place} />
+        {shift.party ? own(left, game.seats.length) : <><Seat game={game} seat={1} was={landed(1)} refTo={el => { seats.current[1] = el; }} />
+        <Plans town={town} onDown={onPlan} onKey={place} /></>}
       </div>
     </footer>
     {book && <Folk town={town} onClose={() => setBook(false)} />}

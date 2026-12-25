@@ -18,7 +18,7 @@ import { HATS } from './clothes';
 import { dyes } from './crowd';
 import { FOE_SHAPES, foeGlow, foeMaterial, type FoeShape } from './foes';
 import type { Pictures } from './stage';
-import { LOOKS, TRAIL, chestShape, dress, floor, lake, wall } from './wildland';
+import { LOOKS, TRAIL, chestShape, forkPost, dress, floor, lake, wall } from './wildland';
 
 const DEG = Math.PI / 180, MANY = 6, PALETTE = ['#ff7eb8', '#ffb35c', '#ffe66b', '#8df09a', '#7fc8ff', '#c79bff'];
 /** Front to back. */
@@ -63,7 +63,7 @@ export function createTrail({ pictures, sky, trees, timber, stonework, lamps, sp
   }
   const matrix = new THREE.Matrix4(), turn = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), v = new THREE.Vector3(), size = new THREE.Vector3();
   function setOut(trip: Trip, no: number) {
-    const kind = WILDS[trip.place].rooms[no] ?? 'chest';
+    const kind = trip.path[no] ?? 'chest';
     if (room) { scene.remove(room.group); room.group.traverse(o => { if (o instanceof THREE.Mesh && !(o instanceof THREE.InstancedMesh)) o.geometry.dispose(); }); }
     const made = dress(trip.place, kind, trip.seed + no * 97 + 5), group = new THREE.Group();
     group.add(mesh(made.solid, plain)); if (made.mossy) group.add(mesh(made.mossy, trip.place === 'hill' || trip.place === 'root' ? plain : stonework));
@@ -77,6 +77,9 @@ export function createTrail({ pictures, sky, trees, timber, stonework, lamps, sp
     if (kind === 'chest') { const { box, lid: top } = chestShape(), chest = new THREE.Group(); lid = new THREE.Group(); lid.position.set(0, 0.42, -0.3); lid.add(mesh(top, plain)); chest.add(mesh(box, plain), lid); chest.position.set(2.1 * tight, 0, -0.5); chest.rotation.y = -0.45; group.add(chest); }
     group.name = 'room'; scene.add(group); room = { group, lights: made.lights.map(p => new THREE.Vector3(...p)), lid }; roomNo = no; kindNow = kind;
   }
+
+  /** It turns up when the room is done with, and points both ways. */
+  const post = new THREE.Group(); post.add(mesh(forkPost(), plain)); post.visible = false; post.rotation.y = -0.18; scene.add(post); let shownPost = 0;
 
   /* ---------- The party ---------- */
   const packs = [{ rows: 6, ...cutout(pictures.hero, [1, 1], 'dogs', MANY) }, { rows: 5, ...cutout(pictures.banks, [1, 1], 'cats', MANY) }].map(({ rows, mesh: card }) => {
@@ -182,6 +185,7 @@ export function createTrail({ pictures, sky, trees, timber, stonework, lamps, sp
       case 'level': { const p = party[beat.who]; if (!p) return; p.hop = 1; p.aura = 1; sparks.burst('spark', p.at.x, 0.1, p.at.z, { n: 30, colours: ['#ffe08a', '#fff6d8', '#ffffff'], size: [0.12, 0.3], speed: 0.5, up: 4, spread: 0.35, fall: 0.2, life: [0.6, 1.2] }); say(p.at, p.tall + 0.3, beat.art ? `Level ${beat.level}: ${beat.art}` : `Level ${beat.level}`, beat.art ? 'big' : 'art'); clothe(p, town.folk[trip.party[beat.who].id]); return; }
       case 'loot': { const [x, z] = kindNow === 'chest' ? [2.1 * tight, -0.5] : [2.6 * tight, 0]; sparks.burst('spark', x, 0.7, z, { n: 12, colours: ['#ffd35a', '#fff0b0'], size: [0.12, 0.26], speed: 1.4, up: 2.8, spread: 0.3, fall: 4, life: [0.5, 1] }); say(v.set(x, 0, z).clone(), 1.5, `+${beat.n} ${beat.good}`, 'loot'); return; }
       case 'gear': { const i = trip.party.findIndex(f => f.id === beat.prize.who), p = party[i]; if (!p) return; const person = town.folk[beat.prize.who]; clothe(p, person); p.hop = 1; p.aura = 1; burst(p.at, p.tall * 0.5, PALETTE, 22, { up: 2.6 }); say(p.at, p.tall + 0.3, gearName(beat.prize, person), 'big'); return; }
+      case 'bless': { v.set(2.4 * tight, 0, -0.5); const at = v.clone(); for (let i = 0; i < 3; i++) later(i * 0.22, () => sparks.burst('spark', at.x, 0.9 + i * 0.3, at.z, { round: true, n: 22, colours: [PALETTE[i * 2], '#ffffff'], size: [0.12, 0.3], speed: 1.6, up: 1.4, spread: 0.2, fall: 0.6, life: [0.7, 1.4], glow: 1.4 })); party.forEach(p => { p.aura = 1; p.hop = 0.8; }); say(at, 2, 'A wild card', 'big'); return; }
       case 'found': if (guest) { guest.hop = 1; guest.aura = 1; burst(guest.at, 1, ['#ffb8cc', '#fff3dc'], 16); say(guest.at, guest.tall + 0.2, 'Found someone', 'big'); } return;
       case 'won': for (let i = 0; i < 9; i++) later(0.3 + i * 0.17, () => sparks.burst('spark', (((i * 7) % 9) / 8 - 0.5) * 9 * tight, 2.4 + (i % 3) * 0.7, -1.5, { round: true, n: 34, colours: [PALETTE[i % 6], '#ffffff'], size: [0.16, 0.36], speed: 3, spread: 0, fall: 1.8, life: [0.6, 1.2], glow: 1.5 })); return;
       case 'fell': dark = 1; return;
@@ -197,7 +201,7 @@ export function createTrail({ pictures, sky, trees, timber, stonework, lamps, sp
     go(next.place); setOut(next, no); meet(next.room === no ? next : { ...next, foes: [] }, fresh); dark = 0;
     party.forEach(one => { const [x, z] = seatOf(one.seat); one.at.set(fresh && !calm ? x - 6.2 * tight : x, 0, z); one.gone = false; one.heading = Math.PI / 2; });
     if (guest) { scene.remove(guest.kit); if (guest.hat) scene.remove(guest.hat); guest = null; }
-    if (WILDS[next.place].rooms[no] === 'lost') { guest = new Fighter(5, next.seed % 2 > 0); const [x, z] = seatOf([2.3, -0.2]); guest.at.set(x, 0, z); guest.heading = -Math.PI / 2 + 0.6; guest.seat = [2.3, -0.2]; packs[+guest.cat].coat.setXYZW(5, 1.8, 0.75, 0.35, 0.6); packs[+guest.cat].cloth.setXYZ(5, 0.4, 1.6, 1.4); packs[+guest.cat].coat.needsUpdate = packs[+guest.cat].cloth.needsUpdate = true; }
+    if (next.path[no] === 'lost') { guest = new Fighter(5, next.seed % 2 > 0); const [x, z] = seatOf([2.3, -0.2]); guest.at.set(x, 0, z); guest.heading = -Math.PI / 2 + 0.6; guest.seat = [2.3, -0.2]; packs[+guest.cat].coat.setXYZW(5, 1.8, 0.75, 0.35, 0.6); packs[+guest.cat].cloth.setXYZ(5, 0.4, 1.6, 1.4); packs[+guest.cat].coat.needsUpdate = packs[+guest.cat].cloth.needsUpdate = true; }
   }
   /** The road as it stands, with nothing going on. */
   function sync(next: Trip, town: Town) { trip = next; waiting.length = 0; muster(next, town); enter(next, Math.max(0, next.room), false); fade = fadeTo = 1; }
@@ -220,8 +224,10 @@ export function createTrail({ pictures, sky, trees, timber, stonework, lamps, sp
     if (next.foes.length) next.foes.forEach((foe, i) => { const b = beasts[i]; if (b && foe.hp > 0) b.reel = foe.reeling > 0; });
   }
   let open = 0;
-  /** A card of the party's shift: whoever brings the most of it lifts what they carry. */
-  function nod(arm: Arm, town: Town) {
+  /** A card of the party's shift: whoever it was played on lifts what they carry, or whoever brings the most of it. */
+  function nod(arm: Arm, town: Town, who?: number) {
+    const at = trip?.party.findIndex(f => f.id === who) ?? -1;
+    if (at >= 0) { const one = party[at]; if (one) { one.hop = Math.max(one.hop, 0.7); one.aura = Math.max(one.aura, 0.6); if (arm === 'flame') one.cast = Math.max(one.cast, 0.6); } return; }
     const best = trip?.party.reduce((a, f, i) => { const n = f.down ? 0 : ROLES[town.folk[f.id].calling].load[arm] ?? 0; return n > a.n ? { n, i } : a; }, { n: 0, i: 0 });
     const one = best && party[best.i]; if (one) { one.hop = Math.max(one.hop, 0.7); one.aura = Math.max(one.aura, 0.6); }
   }
@@ -272,6 +278,8 @@ export function createTrail({ pictures, sky, trees, timber, stonework, lamps, sp
     const ease = (k: number) => Math.min(1, dt * k);
     fade += clamp(fadeTo - fade, -dt * 2.4, dt * 2.4); look(dt, clock); facing.value = Math.atan2(camera.position.x - focus.x, camera.position.z - focus.z); U.uFocus.value.copy(focus).setY(100); light(clock);
     if (room?.lid) { room.lid.rotation.x += ((open ? -1.9 : 0) - room.lid.rotation.x) * ease(6); if (open && room.lid.rotation.x < -0.2 && open < 2) { open = 2; sparks.burst('spark', 2.1 * tight, 0.7, -0.4, { n: 30, colours: ['#ffe08a', '#fff6d8', '#ffc24a'], size: [0.14, 0.34], speed: 1, up: 3.4, spread: 0.4, fall: 2, life: [0.6, 1.2] }); } } else open = 0;
+
+    shownPost += ((trip.stage === 'fork' && !waiting.length && !party.some(p => p.gone) ? 1 : 0) - shownPost) * ease(9); post.visible = shownPost > 0.02; post.position.set((kindNow === 'fight' || kindNow === 'brute' ? 2.3 : 4.1) * tight, (1 - shownPost) * -0.5, kindNow === 'fight' || kindNow === 'brute' ? 0 : -1.1); post.scale.set(shownPost, shownPost * (1 + Math.sin(shownPost * Math.PI) * 0.12), shownPost);
 
     let shades = 0; const bodies = guest ? [...party, guest] : party;
     bodies.forEach((one, i) => {
