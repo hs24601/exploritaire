@@ -7,17 +7,23 @@ import { height } from './land';
 import { U, paint, paintShadow, type Patch } from './shared';
 
 export const facing = { value: 0 };
-const PLACE = /* glsl */`
-  uniform float uYaw, uFlat; uniform vec2 uSize; uniform vec4 uFrame;
-  vec3 stood(vec3 q, float yaw) { vec2 side = vec2(cos(yaw), -sin(yaw)); return vec3(side.x * q.x * uSize.x, q.y * uSize.y, side.y * q.x * uSize.x); }`;
-function cutout(map: THREE.Texture, size: [number, number], key: string) {
-  const uniforms = { uYaw: facing, uFlat: { value: 0 }, uSize: { value: new THREE.Vector2(...size) }, uFrame: { value: new THREE.Vector4(0, 0, 1, 1) }, uAura: { value: 0 } };
+const STOOD = 'vec3 stood(vec3 q, float yaw) { vec2 side = vec2(cos(yaw), -sin(yaw)); return vec3(side.x * q.x * uSize.x, q.y * uSize.y, side.y * q.x * uSize.x); }';
+const PLACE = `uniform float uYaw; uniform vec2 uSize; uniform vec4 uFrame; ${STOOD}`, CROWD = `uniform float uYaw; ${STOOD}`;
+/** A whole crowd shares one mesh. aFrame: which picture. aBody: width, height, glow. aCoat, aCloth: fur and shirt dyes, and how strongly the fur takes it. */
+const MANY = 'attribute vec4 aFrame, aCoat; attribute vec3 aBody, aCloth; varying vec4 vFrame, vCoat; varying vec3 vCloth; varying float vAura;\n#define uFrame aFrame\n#define uSize aBody\n';
+const DYED = /* glsl */`
+  { // The shirt is the olive part of the picture, between the ruff and the knees.
+    vec3 q = sqrt(pic.rgb); float most = max(q.r, max(q.g, q.b)), span = most - min(q.r, min(q.g, q.b)), lum = dot(pic.rgb, vec3(.3, .55, .15));
+    float cloth = smoothstep(.46, .56, (q.g - q.b) / (span + .001)) * smoothstep(.22, .3, span / (most + .001)) * smoothstep(.76, .68, most) * smoothstep(.24, .3, vCard.y) * smoothstep(.74, .66, vCard.y) * step(.01, vCloth.r + vCloth.g);
+    diffuseColor.rgb = mix(mix(pic.rgb, lum * vCoat.rgb, vCoat.a), lum * vCloth, cloth); }`;
+export function cutout(map: THREE.Texture, size: [number, number], key: string, many = 0) {
+  const uniforms = { uYaw: facing, uSize: { value: new THREE.Vector2(...size) }, uFrame: { value: new THREE.Vector4(0, 0, 1, 1) }, uAura: { value: 0 } };
   const patch: Patch = {
-    key, uniforms, vertexHead: `${PLACE} varying vec2 vCard; varying vec2 vPic;`,
+    key: many ? 'crowd' : key, uniforms, vertexHead: `${many ? MANY + CROWD : PLACE} varying vec2 vCard; varying vec2 vPic;`,
     normal: 'vec2 across = vec2(cos(uYaw), -sin(uYaw)); vec2 front = vec2(sin(uYaw), cos(uYaw)); objectNormal = normalize(vec3(front.x * .75 + across.x * position.x * 1.5, .62, front.y * .75 + across.y * position.x * 1.5));',
-    vertex: 'transformed = stood(position, uYaw); vCard = uv; vPic = uFrame.xy + uv * uFrame.zw;',
-    head: 'uniform vec4 uFrame; uniform float uYaw, uAura; varying vec2 vCard; varying vec2 vPic;',
-    colour: 'vec4 pic = texture2D(map, vPic); if (pic.a < .45) discard; diffuseColor.rgb = pic.rgb; diffuseColor.a = 1.;',
+    vertex: 'transformed = stood(position, uYaw); vCard = uv; vPic = uFrame.xy + uv * uFrame.zw;' + (many ? 'vFrame = aFrame; vCoat = aCoat; vCloth = aCloth; vAura = aBody.z;' : ''),
+    head: many ? 'uniform float uYaw; varying vec2 vCard, vPic; varying vec4 vFrame, vCoat; varying vec3 vCloth; varying float vAura;\n#define uFrame vFrame\n#define uAura vAura\n' : 'uniform vec4 uFrame; uniform float uYaw, uAura; varying vec2 vCard; varying vec2 vPic;',
+    colour: `vec4 pic = texture2D(map, vPic); if (pic.a < .45) discard; diffuseColor.rgb = pic.rgb; diffuseColor.a = 1.; ${many ? DYED : ''}`,
     light: /* glsl */`
       // Paint keeps some light of its own, so a face is never lost against the sun.
       vec3 soft = (uZenith + uHorizon) * .22 + uSunColour * .10;
@@ -37,20 +43,20 @@ function cutout(map: THREE.Texture, size: [number, number], key: string) {
     shader.vertexShader = shader.vertexShader.replace('#include <shadowmap_vertex>', 'worldPosition.xyz += uSun * .9;\n#include <shadowmap_vertex>');
   };
   // Seen from the sun, the card turns to face the sun, so its shadow is never a sliver.
-  const shade = paintShadow({ key: `${key}-cut`, uniforms, vertexHead: `${PLACE} varying vec2 vPic;`, vertex: 'transformed = stood(position, atan(uSun.x, uSun.z)); vPic = uFrame.xy + uv * uFrame.zw;' }, { map, alphaTest: 0.45, side: THREE.DoubleSide });
+  const shade = paintShadow({ key: many ? 'crowd-cut' : `${key}-cut`, uniforms, vertexHead: `${many ? MANY + CROWD : PLACE} varying vec2 vPic;`, vertex: 'transformed = stood(position, atan(uSun.x, uSun.z)); vPic = uFrame.xy + uv * uFrame.zw;' }, { map, alphaTest: 0.45, side: THREE.DoubleSide });
   const own = shade.onBeforeCompile;
   shade.onBeforeCompile = (shader, renderer) => {
     own(shader, renderer);
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vPic;').replace('#include <map_fragment>', 'diffuseColor = texture2D(map, vPic);');
   };
-  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1, 6, 1).translate(0, 0.5, 0), material);
+  const card = new THREE.PlaneGeometry(1, 1, 6, 1).translate(0, 0.5, 0), mesh = many ? new THREE.InstancedMesh(card, material, many) : new THREE.Mesh(card, material);
   mesh.customDepthMaterial = shade;
   mesh.castShadow = mesh.receiveShadow = true;
   mesh.frustumCulled = false;
   return { mesh, uniforms };
 }
 /** A soft dark spot where feet meet the ground. */
-const spot = (() => { let shared: THREE.MeshBasicMaterial | null = null; return (wide: number, deep: number) => {
+export const spot = (() => { let shared: THREE.MeshBasicMaterial | null = null; return (wide: number, deep: number) => {
   if (!shared) {
     const canvas = document.createElement('canvas'); canvas.width = canvas.height = 64;
     const c = canvas.getContext('2d')!, g = c.createRadialGradient(32, 32, 2, 32, 32, 31);
@@ -66,7 +72,7 @@ const spot = (() => { let shared: THREE.MeshBasicMaterial | null = null; return 
 /* ---------- Tools ---------- */
 export type Tool = 'hoe' | 'axe' | 'pickaxe' | 'hammer' | 'can' | 'rod' | 'basket' | 'packet';
 const IRON = '#8f98a6', WOOD = '#a87848';
-const TOOLS: Record<Tool, () => THREE.BufferGeometry> = {
+export const TOOLS: Record<Tool, () => THREE.BufferGeometry> = {
   hoe: () => join([rod(0.018, 0.022, 0.95, WOOD, { move: [0, 0.38, 0] }, 6), box(0.2, 0.03, 0.14, IRON, { turn: [0.35, 0, 0], move: [0, 0.83, 0.08] })]),
   axe: () => join([rod(0.02, 0.026, 0.8, WOOD, { move: [0, 0.32, 0] }, 6), tinted(new THREE.CylinderGeometry(0.15, 0.09, 0.05, 3, 1).scale(1, 1, 1.1).rotateZ(Math.PI / 2), IRON, { move: [0, 0.66, 0.1], turn: [0, 0, 0] })]),
   pickaxe: () => join([rod(0.02, 0.026, 0.85, WOOD, { move: [0, 0.35, 0] }, 6), ring(0.34, 0.032, IRON, { turn: [0, Math.PI / 2, 0], move: [0, 0.44, 0] }, 1.5).rotateX(0)]),

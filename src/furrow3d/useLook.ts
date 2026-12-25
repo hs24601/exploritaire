@@ -1,7 +1,7 @@
 // Looking around by hand: drag to turn, pinch or roll the wheel to move closer, double-click to come home.
 import { useRef, type MouseEvent, type PointerEvent, type WheelEvent } from 'react';
 
-export interface Look { grab(on: boolean): void; drag(dx: number, dy: number): void; zoom(by: number): void; home(): void }
+export interface Look { grab(on: boolean): void; drag(dx: number, dy: number): void; zoom(by: number, x?: number, y?: number): void; home(): void }
 export function useLook(view: Look | undefined) {
   const held = useRef(new Map<number, { x: number; y: number }>());
   /** Where the fingers are, on average, and how far apart. */
@@ -23,11 +23,11 @@ export function useLook(view: Look | undefined) {
       held.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
       const now = hold();
       view?.drag(now.x - was.x, now.y - was.y);
-      if (was.gap > 20 && now.gap > 20) view?.zoom(was.gap / now.gap);
+      if (was.gap > 20 && now.gap > 20) { const box = event.currentTarget.getBoundingClientRect(); view?.zoom(was.gap / now.gap, now.x - box.left, now.y - box.top); }
     },
     onPointerUp: up, onPointerCancel: up,
     onContextMenu: (event: MouseEvent) => event.preventDefault(),
     onDoubleClick: () => view?.home(),
-    onWheel: (event: WheelEvent) => view?.zoom(event.deltaY > 0 ? 1.08 : 0.926),
+    onWheel: (event: WheelEvent) => { const box = event.currentTarget.getBoundingClientRect(); view?.zoom(event.deltaY > 0 ? 1.08 : 0.926, event.clientX - box.left, event.clientY - box.top); },
   };
 }

@@ -1,0 +1,195 @@
+// Everyone in town, drawn as one crowd: painted cut-outs that walk, carry and work in step with the bell.
+import * as THREE from 'three';
+import { ball, box, join, rod } from '../../furrow3d/engine/craft';
+import { TOOLS, cutout, facing, spot, type Tool } from '../../furrow3d/engine/kin';
+import { height } from '../../furrow3d/engine/land';
+import { CENTRE, GATE, type Good, type Kind, type Tile } from '../rules/data';
+import { BELL, placeAt, spotOf, type Act, type Person, type Town } from '../rules/town';
+import { ROAD_IN } from './place';
+
+const MANY = 40, LOADS: Good[] = ['food', 'wood', 'stone'], KIT: Tool[] = ['hammer', 'axe', 'pickaxe', 'hoe'];
+const WORKS_WITH: Partial<Record<Kind, Tool>> = { garden: 'hoe', woodlot: 'axe', yard: 'pickaxe' };
+/** Fur, as the colour and how much of it takes. */
+const COATS: [number, number, number, number][] = [[1, 1, 1, 0], [1.9, 1.6, 1.25, 0.55], [0.95, 0.58, 0.4, 0.55], [1.0, 1.12, 1.32, 0.55], [2.0, 1.2, 0.5, 0.55], [1.8, 0.75, 0.35, 0.6], [0.5, 0.5, 0.62, 0.55]];
+const CLOTHS: [number, number, number][] = [[0, 0, 0], [2.4, 0.55, 0.45], [0.45, 1.1, 2.2], [2.4, 1.6, 0.4], [1.4, 0.85, 2.1], [0.4, 1.6, 1.4], [2.2, 2.0, 1.6], [2.2, 0.9, 1.3]];
+/** Where the store stands, and the places people reach it from. */
+export const STORE_AT: Tile = [CENTRE[0], CENTRE[1] - 2.75];
+const HATCH: Tile[] = [[CENTRE[0] - 1, CENTRE[1] - 1.75], [CENTRE[0], CENTRE[1] - 1.75], [CENTRE[0] + 1, CENTRE[1] - 1.75]];
+
+/** One thing to do, in order. Walk, then turn to face something, then swing at it. */
+interface Step { to?: Tile; load?: Good | null; tool?: Tool; look?: Tile; hit?: () => void; easy?: boolean }
+export type Hit = (deed: Act['deed'], x: number, z: number, good: Good | undefined, n: number | undefined) => void;
+
+/** Which way a building on this lot looks: toward the green, but never with its back to the south. */
+export const turnOf = (lot: number) => { if (lot === BELL) return 0; const [x, z] = spotOf(lot); return Math.max(-0.62, Math.min(0.62, Math.atan2(CENTRE[0] - x, Math.max(0.1, CENTRE[1] - z)) * (z < CENTRE[1] ? 0.6 : 0.36))); };
+const beside = (lot: number, dx: number, dz: number): Tile => { const [x, z] = spotOf(lot), a = turnOf(lot); return [x + dx * Math.cos(a) + dz * Math.sin(a), z - dx * Math.sin(a) + dz * Math.cos(a)]; };
+const STANDS: Partial<Record<Kind, [number, number][]>> = { garden: [[-0.62, 0.39], [0.55, -0.39]], woodlot: [[1.5, 1.0], [-0.5, 1.45]], yard: [[-0.85, 1.25], [1.0, 1.35]] };
+
+class Someone {
+  readonly at = new THREE.Vector3();
+  heading = 0; speed = 0; stride = 0; steps: Step[] = []; busy = 0; tool: Tool | null = null; load: Good | null = null; aura = 0; pop = 0; rest = 2 + Math.random() * 4;
+  post: Tile = [0, 0]; face: Tile = [...CENTRE];
+  constructor(readonly who: Person, readonly slot: number, readonly tall: number) {}
+}
+
+export function createCrowd(pictures: { hero: THREE.Texture; banks: THREE.Texture }, material: THREE.Material, hit: Hit) {
+  const group = new THREE.Group();
+  const packs = [{ rows: 6, ...cutout(pictures.hero, [1, 1], 'dogs', MANY) }, { rows: 5, ...cutout(pictures.banks, [1, 1], 'cats', MANY) }].map(({ rows, mesh }) => {
+    const many = mesh as THREE.InstancedMesh, attribute = (n: number) => new THREE.InstancedBufferAttribute(new Float32Array(MANY * n), n);
+    const frame = attribute(4), body = attribute(3), coat = attribute(4), cloth = attribute(3);
+    many.geometry.setAttribute('aFrame', frame); many.geometry.setAttribute('aBody', body); many.geometry.setAttribute('aCoat', coat); many.geometry.setAttribute('aCloth', cloth);
+    many.count = 0;
+    group.add(many);
+    return { rows, mesh: many, frame, body, coat, cloth, n: 0 };
+  });
+  const pool = (geometry: THREE.BufferGeometry, by: THREE.Material, shadow: boolean) => { const mesh = new THREE.InstancedMesh(geometry, by, MANY); mesh.count = 0; mesh.castShadow = shadow; mesh.frustumCulled = false; group.add(mesh); return mesh; };
+  const foot = spot(0.86, 0.46), feet = pool(foot.geometry, foot.material as THREE.Material, false);
+  feet.renderOrder = 1; feet.layers.set(1);
+  const loads = Object.fromEntries(LOADS.map(good => [good, pool(LOAD[good](), material, true)])) as Record<Good, THREE.InstancedMesh>;
+  const tools = Object.fromEntries(KIT.map(tool => [tool, pool(TOOLS[tool]().scale(1.15, 1.15, 1.15), material, true)])) as Record<string, THREE.InstancedMesh>;
+
+  let folk: Someone[] = [], town: Town | null = null, gathered = false;
+  const blocks: { x: number; z: number; r: number }[] = [];
+  const waiting: { t: number; run: () => void }[] = [];
+  const store = (who: Someone) => HATCH[who.who.id % HATCH.length];
+
+  /** Where each person belongs just now: at work, on the green, or round the fire at night. */
+  function post() {
+    const taken = new Map<string, number>(), all = folk.length;
+    folk.forEach((one, i) => {
+      const { at, builds, id } = one.who;
+      if (gathered) { const inner = i % 2, a = (i / all) * Math.PI * 2 + 0.3, far = 2.5 + inner * 0.95; one.post = [CENTRE[0] + Math.sin(a) * far, CENTRE[1] + 0.35 + Math.cos(a) * far * 0.86]; one.face = [CENTRE[0], CENTRE[1] + 0.9]; return; }
+      const place = at >= 0 ? placeAt(town!, at) : undefined;
+      if (!place) { const a = id * 2.4 + 1.2, far = 3.15; one.post = [CENTRE[0] + Math.sin(a) * far, CENTRE[1] + Math.abs(Math.cos(a)) * far]; one.face = [...CENTRE]; return; }
+      const key = `${at}${builds}`, k = taken.get(key) ?? 0;
+      taken.set(key, k + 1);
+      one.face = spotOf(at);
+      const stands = !builds && STANDS[place.kind];
+      if (stands) { one.post = beside(at, ...stands[k % stands.length]); if (place.kind === 'garden') one.face = beside(at, stands[k % 2][0] + 0.42, stands[k % 2][1] + 0.36); return; }
+      // Builders spread round the front of the site.
+      const a = ((k % 2 ? 1 : -1) * Math.ceil(k / 2) * 0.62 + 0.2), far = at === BELL ? 2.05 : 1.72;
+      one.post = beside(at, Math.sin(a) * far, Math.cos(a) * far);
+    });
+  }
+  const seat = (one: Someone, [x, z]: Tile) => { one.steps = []; one.load = null; one.at.set(x, height(x, z), z); one.heading = Math.atan2(one.face[0] - x, one.face[1] - z); };
+
+  function join1(person: Person): Someone {
+    const pack = packs[+person.cat], slot = pack.n++, tone = COATS[person.coat % COATS.length], one = new Someone(person, slot, person.cat ? 1.3 : 1.56);
+    pack.coat.setXYZW(slot, ...tone); pack.cloth.setXYZ(slot, ...CLOTHS[person.id === 0 ? 0 : 1 + (person.id * 5 + person.coat) % (CLOTHS.length - 1)]);
+    pack.coat.needsUpdate = pack.cloth.needsUpdate = true;
+    return one;
+  }
+  /** Bring everyone in line with the town. fresh: something just happened, so they walk there instead of appearing. */
+  function sync(next: Town, fresh: boolean) {
+    town = next;
+    if (folk.length > next.folk.length || folk.some((one, i) => one.who.cat !== next.folk[i].cat || one.who.coat !== next.folk[i].coat)) { folk = []; packs.forEach(pack => { pack.n = 0; }); fresh = false; }
+    const known = folk.length;
+    folk = next.folk.map((person, i) => { if (!folk[i]) return join1(person); (folk[i] as { who: Person }).who = person; return folk[i]; });
+    gathered = next.night;
+    post();
+    folk.forEach((one, i) => {
+      if (!fresh) seat(one, one.post);
+      else if (i >= known) { const k = i - known; seat(one, [GATE[0] + (k % 2 ? 0.55 : -0.45), GATE[1] + 2 + k * 0.85]); one.steps = ROAD_IN.slice(1).map(([x, z]) => ({ to: [x + (k % 2 ? 0.5 : -0.4), z] as Tile, easy: true })); }
+    });
+    blocks.length = 0;
+    blocks.push({ x: CENTRE[0], z: CENTRE[1], r: next.bell > 1 ? 1.5 : 1.0 }, { x: STORE_AT[0], z: STORE_AT[1] - 0.1, r: 0.9 });
+    for (const { lot, kind } of next.places) if (lot !== BELL && kind !== 'garden') { const [x, z] = spotOf(lot); blocks.push({ x, z, r: 1.32 }); }
+    if (!fresh) waiting.length = 0;
+  }
+  /** What one ring asked of one person, once the sound has reached them. */
+  function act({ who, deed, lot, good, n }: Act, delay: number) {
+    const one = folk[who], place = town && placeAt(town, lot);
+    if (!one) return;
+    waiting.push({ t: delay, run: () => {
+      one.aura = 1; one.pop = 1;
+      // Nobody falls far behind the bell.
+      if (one.steps.length > 7) { const keep = one.steps.findIndex((s, i) => i > 2 && !!s.to && !s.load); one.steps = keep > 0 ? one.steps.slice(-3) : one.steps.slice(-3); one.load = null; }
+      const { post: here, face: look } = one, [x, z] = spotOf(lot), kind = place?.kind;
+      const strike = (deed: Act['deed'], px = look[0], pz = look[1]) => () => hit(deed, px, pz, good, n);
+      if (deed === 'hammer') one.steps.push({ to: here }, { tool: 'hammer', look, hit: strike(deed, x + (here[0] - x) * 0.45, z + (here[1] - z) * 0.45) });
+      else if (deed === 'work') one.steps.push({ to: here }, { tool: WORKS_WITH[kind ?? 'garden'] ?? 'hoe', look, hit: strike(deed, here[0] + (look[0] - here[0]) * 0.55, here[1] + (look[1] - here[1]) * 0.55) });
+      else if (deed === 'haul') one.steps.push({ to: here }, { load: good }, { to: store(one) }, { load: null, look: STORE_AT, hit: strike(deed, STORE_AT[0], STORE_AT[1]) }, { to: here });
+      else if (deed === 'fetch') one.steps.push({ to: store(one) }, { load: good, look: STORE_AT }, { to: here }, { load: null, look, hit: strike(deed, x, z + 0.8) });
+      else { const a = who * 1.7 + (town?.minute ?? 0) * 0.05, out = 2.7; one.steps.push({ to: [x + Math.sin(a) * out, z + Math.cos(a) * out] }, n ? { load: good, look: [x + Math.sin(a) * 4, z + Math.cos(a) * 4] } : { tool: 'axe', look: [x + Math.sin(a) * 4, z + Math.cos(a) * 4] }, { to: here }, { load: null }); }
+    } });
+  }
+
+  const matrix = new THREE.Matrix4(), turn = new THREE.Quaternion(), tilt = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), side = new THREE.Vector3(1, 0, 0), size = new THREE.Vector3(1, 1, 1), at = new THREE.Vector3();
+  function update(dt: number, now: number) {
+    for (let i = waiting.length - 1; i >= 0; i--) if ((waiting[i].t -= dt) <= 0) waiting.splice(i, 1)[0].run();
+    const loaded: Record<string, number> = { food: 0, wood: 0, stone: 0, hammer: 0, axe: 0, pickaxe: 0, hoe: 0 };
+    folk.forEach((one, index) => {
+      /* What next? */
+      let step = one.steps[0];
+      const home = Math.hypot(one.post[0] - one.at.x, one.post[1] - one.at.z);
+      if (!step) {
+        one.rest -= dt;
+        if (home > 0.75) one.steps.push({ to: one.post, easy: true });
+        else if (one.rest < 0) {
+          // A little life between rings: a few steps, a look round, a hop.
+          one.rest = 2.5 + Math.random() * 6;
+          if (Math.random() < 0.25) one.pop = 1; else if (!gathered) one.steps.push({ to: [one.post[0] + (Math.random() - 0.5) * 0.9, one.post[1] + (Math.random() - 0.3) * 0.7], easy: true });
+        }
+        step = one.steps[0];
+      }
+      while (step && !step.to && !step.tool) { if (step.load !== undefined) one.load = step.load; if (step.look) one.face = step.look; step.hit?.(); one.pop = 1; one.steps.shift(); step = one.steps[0]; }
+      const behind = one.steps.length;
+      let walking = false;
+      if (step?.to && one.busy < 0.45) {
+        const dx = step.to[0] - one.at.x, dz = step.to[1] - one.at.z, d = Math.hypot(dx, dz);
+        const want = step.easy ? 1.7 + (d > 4 ? 1.3 : 0) : Math.min(11, Math.max(3.6, d / 0.85) + Math.max(0, behind - 4) * 0.9);
+        one.speed += (want - one.speed) * Math.min(1, dt * 10);
+        const go = one.speed * dt;
+        if (d <= go || d < 0.04) { one.at.x = step.to[0]; one.at.z = step.to[1]; one.steps.shift(); }
+        else {
+          walking = true;
+          let gx = dx / d, gz = dz / d;
+          // Round a building, not through it.
+          for (const { x, z, r } of blocks) {
+            const ox = one.at.x + gx * 0.35 - x, oz = one.at.z + gz * 0.35 - z, near = Math.hypot(ox, oz);
+            if (near > r + 0.3 || Math.hypot(step.to[0] - x, step.to[1] - z) < r + 0.1) continue;
+            const way = Math.sign(ox * gz - oz * gx) || 1, k = Math.min(1, (r + 0.3 - near) / 0.45);
+            gx += ((oz / near) * -way * 1.1 + (ox / near) * 0.7) * k; gz += ((ox / near) * way * 1.1 + (oz / near) * 0.7) * k;
+          }
+          const long = Math.hypot(gx, gz) || 1;
+          one.at.x += (gx / long) * go; one.at.z += (gz / long) * go;
+          swing(one, Math.atan2(gx, gz), dt * 13);
+        }
+      } else if (step?.tool && one.busy <= 0.35) { one.tool = step.tool; one.busy = 1; one.pop = 1; const { look } = step; if (look) one.face = look; const { hit: struck } = step; if (struck) waiting.push({ t: 0.2, run: struck }); one.steps.shift(); }
+      if (!walking) { one.speed *= 0.8; const fx = one.face[0] - one.at.x, fz = one.face[1] - one.at.z; if (Math.hypot(fx, fz) > 0.12) swing(one, Math.atan2(fx, fz), dt * 9); }
+      one.at.y += (height(one.at.x, one.at.z) - one.at.y) * Math.min(1, dt * 14);
+      one.busy = Math.max(0, one.busy - dt * (behind > 3 ? 3 : 1.75)); one.pop = Math.max(0, one.pop - dt * 3.4); one.aura = Math.max(0, one.aura - dt * 1.25);
+      one.stride = walking ? one.stride + dt * (5 + one.speed * 1.3) : 0;
+
+      /* And how it looks. */
+      const pack = packs[+one.who.cat], { slot, tall } = one;
+      let seen = one.heading - facing.value; seen = Math.atan2(Math.sin(seen), Math.cos(seen));
+      const column = Math.min(4, Math.round(Math.abs(seen) / (Math.PI / 4))), west = seen < -0.2 && column > 0 && column < 4, w = 0.2, h = 1 / pack.rows, row = walking ? 1 + (Math.floor(one.stride) % 4) : 0;
+      pack.frame.setXYZW(slot, west ? (column + 1) * w : column * w, 1 - (row + 1) * h, west ? -w : w, h);
+      const hop = walking ? Math.abs(Math.sin(one.stride * Math.PI / 2)) * 0.06 : Math.sin(one.pop * Math.PI) * 0.16, squash = Math.sin(one.pop * Math.PI) * 0.07, breath = walking ? 0 : Math.sin(now * 2.1 + index) * 0.008;
+      pack.body.setXYZ(slot, tall * (1 + squash), tall * (1 - squash + breath), one.aura * 0.75);
+      pack.mesh.setMatrixAt(slot, matrix.makeTranslation(one.at.x, one.at.y - 0.035 * tall + hop, one.at.z));
+      feet.setMatrixAt(index, matrix.makeTranslation(one.at.x, one.at.y + 0.035, one.at.z));
+      turn.setFromAxisAngle(up, one.heading);
+      if (one.load) {
+        const lift = one.who.cat ? 0.6 : 0.9;
+        loads[one.load].setMatrixAt(loaded[one.load]++, matrix.compose(at.set(one.at.x, one.at.y + tall * lift + hop + 0.04, one.at.z), turn, size));
+      } else if (one.tool && one.busy > 0 && !walking) {
+        const t = 1 - one.busy, bent = t < 0.16 ? -1.5 * (t / 0.16) : t < 0.3 ? -1.5 + 3 * ((t - 0.16) / 0.14) ** 2 : 1.5 - 1.2 * Math.min(1, (t - 0.3) / 0.6);
+        tilt.setFromAxisAngle(side, bent); at.set(0.18, tall * 0.36, 0.18).applyQuaternion(turn).add(one.at);
+        tools[one.tool]?.setMatrixAt(loaded[one.tool]++, matrix.compose(at, turn.multiply(tilt), size));
+      }
+    });
+    for (const pack of packs) { pack.mesh.count = pack.n; pack.mesh.instanceMatrix.needsUpdate = pack.frame.needsUpdate = pack.body.needsUpdate = true; }
+    feet.count = folk.length; feet.instanceMatrix.needsUpdate = true;
+    for (const [name, mesh] of [...Object.entries(loads), ...Object.entries(tools)]) { mesh.count = loaded[name]; mesh.visible = mesh.count > 0; if (mesh.count) mesh.instanceMatrix.needsUpdate = true; }
+  }
+  const swing = (one: Someone, to: number, k: number) => { const d = to - one.heading; one.heading += Math.atan2(Math.sin(d), Math.cos(d)) * Math.min(1, k); };
+  return { group, sync, act, update, cheer() { folk.forEach((one, i) => waiting.push({ t: i * 0.03, run: () => { one.pop = 1; one.aura = 1; } })); }, where: (id: number) => folk[id]?.at };
+}
+
+const LOAD: Record<Good, () => THREE.BufferGeometry> = {
+  food: () => join([rod(0.25, 0.18, 0.22, '#c79a52', { move: [0, 0.11, 0] }, 12), ...[[0, 0.26, 0, '#e58a2e'], [0.12, 0.24, 0.06, '#d23b55'], [-0.12, 0.24, 0.04, '#7fa03c'], [0.02, 0.25, -0.12, '#8e4fa0']].map(([x, y, z, hex]) => ball(0.1, hex as string, { move: [x as number, y as number, z as number] }, 1))]),
+  wood: () => join([[-0.1, 0.09], [0.1, 0.09], [0, 0.25]].flatMap(([z, y]) => [rod(0.09, 0.09, 0.9, '#7d5230', { turn: [0, 0, Math.PI / 2], move: [0, y, z] }, 8), ...[-1, 1].map(s => rod(0.078, 0.078, 0.012, '#dcb27a', { turn: [0, 0, Math.PI / 2], move: [s * 0.455, y, z], foot: 0 }, 8))])),
+  stone: () => join([box(0.44, 0.26, 0.32, '#c2bcae', { move: [0, 0.13, 0] }), box(0.26, 0.18, 0.24, '#a8a69e', { turn: [0, 0.4, 0], move: [0.04, 0.35, 0] })]),
+};

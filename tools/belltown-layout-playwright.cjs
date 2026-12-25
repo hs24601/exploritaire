@@ -1,0 +1,133 @@
+// Layout and input check for belltown.html: every screen at two desktop sizes and on a Fold 7 closed, open and turned, then real mouse, touch and keys.
+//   node tools/belltown-layout-playwright.cjs   (dev server on :5178; BASE, PW_CHROMIUM, OUT and SIZES=412x915,... override; SIZES=none runs only the input checks, INPUT=none only the layouts)
+const fs = require('fs');
+const { chromium } = require('playwright');
+const { findLayoutDefects } = require('./lib/layout-check.cjs');
+const BASE = process.env.BASE || 'http://localhost:5178', OUT = process.env.OUT || 'artifacts/belltown';
+const executablePath = process.env.PW_CHROMIUM || (fs.existsSync('/opt/pw-browsers/chromium') ? '/opt/pw-browsers/chromium' : undefined);
+const ALL = [[1280, 720], [1912, 914], [412, 915], [412, 640], [884, 1000], [884, 797]], SIZES = process.env.SIZES === 'none' ? [] : process.env.SIZES ? process.env.SIZES.split(',').map(size => size.split('x').map(Number)) : ALL;
+const problems = [];
+const expect = (ok, what) => { if (!ok) problems.push(what); console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); };
+const PARTS = '.fw-day, .fw-purse, .fw-tool, .fw-slate, .fw-say, .fw-column, .fw-streak, .fw-now, .fw-stock, .fw-seat, .bt-plan, .bt-dream';
+
+(async () => {
+  fs.mkdirSync(OUT, { recursive: true });
+  const browser = await chromium.launch({ executablePath, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+  const open = async (query, size, touch) => {
+    const page = await browser.newPage({ viewport: { width: size[0], height: size[1] }, hasTouch: !!touch, reducedMotion: 'reduce' });
+    page.on('pageerror', error => problems.push(`${query}: ${error.message}`));
+    page.on('console', message => { if (message.type() === 'error' && !/Failed to load resource|GPU stall/.test(message.text())) problems.push(`${query}: ${message.text()}`); });
+    // Drawn one frame at a time here; without a graphics card it could not keep up on its own.
+    await page.goto(`${BASE}/belltown.html?${query}&hold&fx=low`, { waitUntil: 'load' });
+    await page.waitForFunction(() => window.__town && [...document.images].every(img => img.complete && img.naturalWidth), null, { timeout: 60000 });
+    return page;
+  };
+  const settle = (page, frames = 40) => page.evaluate(n => { for (let i = 0; i < n; i++) window.__town.update(.05); window.__town.step(.01); }, frames);
+  const audit = async (page, name, root = '.fw-app', parts = PARTS) => {
+    await settle(page); await page.waitForTimeout(200);
+    const defects = await findLayoutDefects(page, root, { parts, forbidScroll: true });
+    await page.screenshot({ path: `${OUT}/${name}.jpg`, type: 'jpeg', quality: 84 });
+    expect(!defects.length, `${name}${defects.length ? `: ${[...new Set(defects)].slice(0, 8).join('; ')}` : ''}`);
+  };
+  const state = page => page.evaluate(() => window.__belltown.live());
+  const middle = async locator => { const box = await locator.boundingBox(); return [box.x + box.width / 2, box.y + box.height / 2]; };
+  const drag = async (page, from, to) => { await page.mouse.move(...await middle(from)); await page.mouse.down(); await page.mouse.move(...to, { steps: 6 }); await page.waitForTimeout(40); await page.mouse.up(); await page.waitForTimeout(60); };
+  const next = page => page.evaluate(() => import('/src/belltown/rules/game.ts').then(G => G.plays(window.__belltown.live())[0]));
+  const card = (page, column) => page.locator('.fw-column').nth(column).locator('.fw-card').last();
+  const patch = (page, code) => page.evaluate(code => window.__belltown.act(g => new Function('g', `return ${code}`)(g)), code);
+  const free = page => page.evaluate(() => import('/src/belltown/rules/town.ts').then(T => T.freeLots(window.__belltown.live().town)));
+  const where = (page, lot) => page.evaluate(lot => window.__town.where(lot), lot);
+  const sitesOf = async page => (await state(page)).town.places.filter(p => !p.done).map(p => p.lot);
+
+  await Promise.all(SIZES.map(async size => {
+    const tag = size[0] > 1000 ? `${size[0]}` : size.join('x');
+    const [first, night, tower] = await Promise.all(['seed=42', 'state=night', 'state=tower'].map(query => open(query, size)));
+    await audit(first, `${tag}-morning`);
+    // With a plan in hand the view lifts over the whole town.
+    const plan = first.locator('.bt-plan').first();
+    await first.mouse.move(...await middle(plan)); await first.mouse.down(); await first.mouse.move(size[0] / 2, size[1] * 0.4, { steps: 4 }); await first.waitForTimeout(60); await settle(first);
+    const lots = await free(first), spots = await Promise.all(lots.map(lot => where(first, lot))), foot = (await first.locator('.fw-tray').boundingBox()).y;
+    const [x, y] = spots[2]; await first.mouse.move(x, y, { steps: 3 }); await first.waitForTimeout(80);
+    expect(spots.every(([x, y]) => x > 4 && x < size[0] - 4 && y > 60 && y < foot), `${tag}: every free lot is in view while a plan is in hand`);
+    await audit(first, `${tag}-planning`, '.f3-view', '.bt-told, .bt-tip');
+    await first.mouse.up();
+    await audit(night, `${tag}-night`);
+    await audit(tower, `${tag}-tower`);
+    // The widest numbers and longest words the head and the tray have to hold.
+    await patch(tower, "({ ...g, run: 128, town: { ...g.town, day: 28, minute: 1250, night: false, bell: 2, store: { food: 180, wood: 180, stone: 180 }, places: g.town.places.slice(0, 6), offer: ['tower', 'yard', 'lanterns'] } })");
+    await audit(tower, `${tag}-widest`);
+    await patch(tower, "({ ...g, town: { ...g.town, offer: ['yard'] } })");
+    await audit(tower, `${tag}-goal`);
+    await patch(tower, "({ ...g, town: { ...g.town, bell: 3, sung: 28, offer: [], places: g.town.places.filter(p => p.kind !== 'tower') } })");
+    await tower.waitForSelector('.fw-sheet', { timeout: 12000 });
+    await audit(tower, `${tag}-great`, '.fw-sheet', '.fw-sheet h2, .fw-sheet p, .fw-sums li, .fw-button');
+    await first.locator('.fw-tool').last().click();
+    await audit(first, `${tag}-menu`, '.fw-sheet', '.fw-sheet h2, .fw-sums li, .fw-button, .fw-close');
+    await Promise.all([first, night, tower].map(page => page.close()));
+  }));
+
+  if (process.env.INPUT !== 'none') {
+    const page = await open('seed=42', ALL[0]);
+    let move = await next(page);
+    await drag(page, card(page, move.column), await middle(page.locator('.fw-seat').nth(move.seat)));
+    expect((await state(page)).town.today.cards === 1, 'a card dragged onto the foundation rings the bell');
+    move = await next(page);
+    if (move) { const cards = (await state(page)).town.today.cards; await drag(page, card(page, move.column), [640, 300]); expect((await state(page)).town.today.cards === cards + 1, 'a card dropped on the town rings the bell'); }
+    expect(await page.locator('.vg-ghost').count() === 0, 'nothing is left behind by the drag');
+    // A plan goes where it is dropped, and nowhere when it is let go off the land.
+    const plan = page.locator('.bt-plan').first();
+    await page.mouse.move(...await middle(plan)); await page.mouse.down(); await page.mouse.move(640, 300, { steps: 4 }); await page.waitForTimeout(60); await settle(page);
+    const lot = (await free(page))[3], [x, y] = await where(page, lot);
+    await page.mouse.move(x, y, { steps: 3 }); await page.waitForTimeout(60); await page.mouse.up(); await page.waitForTimeout(80);
+    expect((await sitesOf(page)).join() === `${lot}`, 'a plan dropped on a lot is built there');
+    await drag(page, page.locator('.bt-plan').first(), [120, 640]);
+    expect((await sitesOf(page)).length === 1, 'a plan let go over the cards is not built');
+    await page.keyboard.press('w');
+    expect((await sitesOf(page)).length === 2, 'a key lets the town place a plan itself');
+    await page.locator('.bt-plan').first().click();
+    expect((await sitesOf(page)).length === 3 && await page.locator('.bt-plan:disabled').count() > 0, 'a tap does too, and three sites are the most');
+    await page.keyboard.press('Space');
+    const rested = await state(page);
+    expect(rested.run === 0 && rested.ring.kind === 'rest', 'Space turns up new foundation cards and the bell rests');
+    move = await next(page);
+    await page.keyboard.press(String(move.column + 1));
+    expect((await state(page)).run === 1, 'a number key plays that column');
+    // A table with a long run in it, so Auto has something to play.
+    await page.evaluate(async () => { const G = await import('/src/belltown/rules/game.ts'), { plan } = await import('/src/furrow/rules/solver.ts'); for (let seed = 1; seed < 400; seed++) { let g = G.newGame(seed), n = 0; for (let m; (m = plan(g)) && n < 6; n++) g = G.play(g, m.column, m.seat); if (n > 5) { window.__belltown.act(() => G.newGame(seed)); return; } } });
+    const { cards } = (await state(page)).town.total, minute = (await state(page)).turned;
+    await page.keyboard.down('Control'); await page.waitForTimeout(2000); await page.keyboard.up('Control');
+    const after = await state(page);
+    expect(after.town.total.cards > cards + 3 && after.turned === minute, `holding Ctrl plays on without drawing (${after.town.total.cards - cards} cards)`);
+    const look = () => page.evaluate(() => { const V = window.__town; for (let i = 0; i < 6; i++) V.update(.02); return { turn: V.view.turn, far: V.view.camera.position.distanceTo(V.view.focus) }; });
+    await page.evaluate(() => { for (let i = 0; i < 60; i++) window.__town.update(.05); });
+    const total = (await state(page)).town.total.cards, was = await look();
+    await page.mouse.move(640, 250); await page.mouse.down(); await page.mouse.move(840, 260, { steps: 5 }); await page.mouse.up();
+    const turned = await look();
+    await page.mouse.wheel(0, -400); await page.mouse.wheel(0, -400);
+    const near = await look();
+    expect(Math.abs(turned.turn - was.turn) > 0.4 && (await state(page)).town.total.cards === total, 'dragging the town looks around and plays nothing');
+    expect(near.far < turned.far * 0.95, 'the wheel moves closer');
+    await page.close();
+
+    const touch = await open('state=hamlet', ALL[2], true), before = (await state(touch)).town.total.cards;
+    move = await next(touch);
+    await touch.touchscreen.tap(...await middle(card(touch, move.column))); await touch.waitForTimeout(80);
+    expect((await state(touch)).town.total.cards === before + 1, 'a tap plays a card on touch');
+    // Real fingers: one drags a plan onto the land, two pinch closer.
+    const fingers = await touch.context().newCDPSession(touch), press = (type, ...points) => fingers.send('Input.dispatchTouchEvent', { type, touchPoints: points.map(([x, y], id) => ({ x, y, id })) });
+    await patch(touch, "({ ...g, town: { ...g.town, places: g.town.places.filter(p => p.done), offer: ['cottage', 'garden', 'woodlot'] } })"); await touch.waitForTimeout(80);
+    const from = await middle(touch.locator('.bt-plan').first());
+    await press('touchStart', from); await press('touchMove', [from[0], from[1] - 60]); await press('touchMove', [206, 400]); await touch.waitForTimeout(80); await settle(touch);
+    const there = (await free(touch))[1], at = await where(touch, there);
+    await press('touchMove', at); await touch.waitForTimeout(80); await press('touchEnd'); await touch.waitForTimeout(80);
+    expect((await sitesOf(touch)).join() === `${there}`, 'a finger drags a plan onto a lot');
+    const far = () => touch.evaluate(() => { const V = window.__town; for (let i = 0; i < 4; i++) V.update(.02); return V.view.camera.position.distanceTo(V.view.focus); });
+    await settle(touch, 80);
+    const wide = await far();
+    await press('touchStart', [150, 300], [250, 300]); for (let i = 1; i < 6; i++) await press('touchMove', [150 - i * 16, 300], [250 + i * 16, 300]); await press('touchEnd');
+    expect(await far() < wide * 0.8, 'two fingers pinch the town closer');
+  }
+  await browser.close();
+  console.log(problems.length ? `\n${problems.length} problem(s):\n${problems.join('\n')}` : '\nAll clear');
+  process.exit(problems.length ? 1 : 0);
+})();

@@ -1,0 +1,151 @@
+// Belltown: a town that runs on golf. Every card rings the bell, and everyone who hears it does one thing.
+import { useCallback, useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react';
+import { useReceiptFlight } from '../components/useReceiptFlight';
+import { plan as pickPlay } from '../furrow/rules/solver';
+import { Icon, clock } from '../furrow/ui/bits';
+import { Columns, Face, Seat, Streak } from '../furrow/ui/Tray';
+import type { Rank } from '../hollow/rules/table';
+import { isMuted, setMuted, sound } from '../hollow/ui/sound';
+import { useAuto } from '../hollow/ui/useAuto';
+import { useDrag } from '../village/ui/drag';
+import { GOODS, powerOf, type Kind } from './rules/data';
+import { build, draw, newGame, play, plays, type Game } from './rules/game';
+import { BELL, beds, bestLot, canBegin, holds, planOf, type Town } from './rules/town';
+import { checkpoint, load, save } from './save';
+import { GOOD_NAMES, Glyph, GoodArt, PlanArt } from './ui/bits';
+import { Great, Supper } from './ui/Sheets';
+import { Hears, Pile, Plans } from './ui/Side';
+import { World } from './ui/World';
+import '../furrow/furrow.css';
+import '../furrow3d/furrow3d.css';
+import './belltown.css';
+
+const params = new URLSearchParams(location.search), preview = params.has('seed') || params.has('state');
+const freshSeed = () => Math.floor(Math.random() * 2 ** 31);
+const start = (): Game => (preview ? checkpoint(params.get('state') ?? '', Number(params.get('seed')) || 7) : load() ?? newGame(freshSeed()));
+
+function listen(before: Game, after: Game) {
+  if (!after.ring || after.ring.kind === 'rest') { sound.draw(); return; }
+  sound.card(after.run, powerOf(after.run) > powerOf(before.run));
+  if (after.ring.opened.length) sound.build();
+  if (after.town.bell > before.town.bell || after.town.day !== before.town.day) sound.glad();
+}
+const list = (names: string[]) => (names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0]);
+/** What the town has to say about the last card, if anything. */
+function news({ ring, town }: Game, was: Town): string {
+  if (town.bell > was.bell) return town.bell === 3 ? '' : 'The bell carries further';
+  const came = town.folk.slice(was.folk.length).map(p => p.name);
+  if (came.length) return `${list(came)} moved in`;
+  return ring?.say ? `${ring.say} is up` : '';
+}
+
+export function Belltown({ settings }: { settings?: ReactNode }) {
+  const [game, setGame] = useState(start), now = useRef(game), live = useCallback(() => now.current, []);
+  const [say, setSay] = useState<{ text: string; id: number; long?: boolean } | null>(() => (game.rings || preview ? null : { text: 'Every card rings the bell. Everyone who hears it does one thing.', id: -1, long: true }));
+  const act = useCallback((move: (game: Game) => Game) => {
+    const before = now.current, after = move(before);
+    if (after === before) return false;
+    now.current = after; setGame(after);
+    if (!preview) save(after);
+    if (after.rings > before.rings) { listen(before, after); const text = news(after, before.town); if (text) setSay({ text, id: after.rings }); }
+    return true;
+  }, []);
+  const host = useRef<HTMLElement>(null), cards = useRef<(HTMLButtonElement | null)[]>([]), seats = useRef<(HTMLElement | null)[]>([]), pile = useRef<HTMLElement | null>(null);
+  const flight = useReceiptFlight(host), drag = useDrag();
+  const [landing, setLanding] = useState<{ seat: number; was: Rank } | null>(null);
+  const [menu, setMenu] = useState(false), [sure, setSure] = useState(false), [quiet, setQuiet] = useState(isMuted);
+  const { town } = game, [cheered, setCheered] = useState(town.sung > 0 && params.get('state') !== 'great'), [bow, setBow] = useState(false);
+  const won = town.sung > 0 && !cheered;
+  // The bell has its moment before the page turns.
+  useEffect(() => { if (!won) return; const timer = window.setTimeout(() => setBow(true), 6800); return () => { clearTimeout(timer); setBow(false); }; }, [won]);
+  useEffect(() => { if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__belltown = { live, act }; }, [live, act]);
+  useEffect(() => { if (!flight.traveling) setLanding(null); }, [flight.traveling]);
+  useEffect(() => { if (!say) return; const timer = window.setTimeout(() => setSay(null), say.long ? 7000 : 3000); return () => clearTimeout(timer); }, [say]);
+
+  const send = useCallback((column: number, seat?: number, from?: HTMLElement | null) => {
+    const at = live(), open = plays(at).filter(p => p.column === column && (seat === undefined || p.seat === seat));
+    if (!open.length) {
+      if (!matchMedia('(prefers-reduced-motion: reduce)').matches) cards.current[column]?.animate([{ translate: '0' }, { translate: '-5px' }, { translate: '5px' }, { translate: '0' }], { duration: 160 });
+      return;
+    }
+    // A card that fits both foundations goes where the longer run is.
+    const pick = open.length > 1 ? pickPlay(at, 5, 200, column)!.seat : open[0].seat;
+    setLanding({ seat: pick, was: at.seats[pick] });
+    flight.fly(cards.current[column], seats.current[pick], from);
+    act(g => play(g, column, pick));
+  }, [act, live, flight.fly]);
+  const turn = useCallback((from?: HTMLElement | null) => {
+    setLanding({ seat: 0, was: live().seats[0] });
+    flight.fly(pile.current, seats.current[0], from);
+    act(draw);
+  }, [act, live, flight.fly]);
+  /** Mark out a site: where it was dropped, or wherever the town thinks best. */
+  const place = useCallback((kind: Kind, lot?: number) => { const at = live().town, to = kind === 'tower' ? BELL : lot ?? bestLot(at, kind); if (canBegin(at, kind, to) && act(g => build(g, kind, to))) sound.build(); }, [act, live]);
+
+  const ghost = () => host.current?.ownerDocument.querySelector<HTMLElement>('.vg-ghost') ?? null;
+  const sizeOf = (el: HTMLElement | null) => { const box = el?.getBoundingClientRect(); return { width: box?.width ?? 84, height: box?.height ?? 104 }; };
+  const refs = useCallback((column: number, el: HTMLButtonElement | null) => { cards.current[column] = el; }, []);
+  // A card can be handed to a foundation, or straight to the town.
+  const onCard = useCallback((event: PointerEvent, column: number, rank: Rank) => drag.begin(event, { kind: 'card', id: column, ghost: <span className="fw-card is-held"><Face rank={rank} /></span>, ...sizeOf(cards.current[column]) },
+    (_, at) => { if (at.drop === 'seat') send(column, at.index, ghost()); else if (at.drop === 'town') send(column, undefined, ghost()); }, () => send(column)), [drag, send]);
+  const onStock = (event: PointerEvent) => drag.begin(event, { kind: 'stock', id: 0, ghost: <span className="fw-card is-held is-back" />, ...sizeOf(pile.current) },
+    (_, at) => { if (at.drop === 'seat' || at.drop === 'town') turn(ghost()); }, () => turn());
+  const onPlan = (event: PointerEvent, kind: Kind) => drag.begin(event, { kind: 'plan', id: kind, ghost: <span className="bt-held"><PlanArt kind={kind === 'tower' && town.bell > 1 ? 'great' : kind} /></span>, width: 92, height: 92 },
+    (_, at) => { if (at.drop === 'town' && at.index >= 0) place(kind, at.index); }, () => place(kind));
+
+  const auto = useAuto(() => pickPlay(live()), send, menu || (won && bow), () => flight.busyRef.current);
+  useEffect(() => {
+    const down = (event: KeyboardEvent) => {
+      if (event.ctrlKey || event.metaKey || event.altKey || event.repeat || event.defaultPrevented) return;
+      if (event.key === 'Escape') { setMenu(false); return; }
+      if (menu) return;
+      const key = 'qwe'.indexOf(event.key.toLowerCase());
+      if (event.key >= '1' && event.key <= '7') send(Number(event.key) - 1);
+      else if (event.code === 'Space' && !(event.target as Element).closest?.('button')) { event.preventDefault(); turn(); }
+      else if (event.key.length === 1 && key >= 0 && live().town.offer[key]) place(live().town.offer[key]);
+    };
+    window.addEventListener('keydown', down);
+    return () => window.removeEventListener('keydown', down);
+  }, [menu, send, turn, place, live]);
+
+  const planning = drag.dragging?.kind === 'plan' ? drag.dragging.id as Kind : null, over = planning && drag.over?.drop === 'town' ? drag.over.index : -1;
+  const site = town.places.find(p => p.kind === 'tower');
+  return <main ref={host} className={`fw-app is-3d bt-app${town.night ? ' is-dream' : ''}${planning ? ' is-planning' : ''}${over >= 0 ? ' is-over' : ''}`}>
+    <World town={town} ring={game.ring} rings={game.rings} planning={planning} over={over} />
+    <header className="fw-top">
+      <div className="fw-day"><Icon name={town.night || town.minute >= 1140 ? 'night' : 'sun'} /><b>Day {town.day}</b><span>{town.night ? 'Night' : clock(town.minute)}</span></div>
+      <ul className="fw-purse"><li title={`${town.folk.length} people, ${beds(town)} beds`}><Glyph name="folk" /><b key={town.folk.length}>{town.folk.length}</b><small>/{beds(town)}</small></li>
+        {GOODS.map(good => <li key={good} title={`${GOOD_NAMES[good]}. The store holds ${holds(town)}`} className={town.store[good] >= holds(town) ? 'is-full' : ''}><GoodArt good={good} /><b key={town.store[good]}>{town.store[good]}</b></li>)}</ul>
+      <div className="fw-tools">
+        <button type="button" data-auto-solve className="fw-tool is-wide" title="Tap to play one card, hold to keep playing. Ctrl does the same." onPointerDown={event => { event.currentTarget.setPointerCapture(event.pointerId); auto.press('button'); }}
+          onPointerUp={() => auto.release('button')} onPointerCancel={() => auto.release('button')} onContextMenu={event => event.preventDefault()}><Icon name="play" />Auto</button>
+        <button type="button" className="fw-tool" aria-label={quiet ? 'Sound on' : 'Sound off'} title={quiet ? 'Sound on' : 'Sound off'} onClick={() => { setMuted(!quiet); setQuiet(!quiet); }}><Icon name={quiet ? 'mute' : 'sound'} /></button>
+        <button type="button" className="fw-tool" aria-label="Menu" title="Menu" aria-expanded={menu} onClick={() => { setMenu(!menu); setSure(false); }}><Icon name="menu" /></button>
+      </div>
+    </header>
+    {say && !planning && <p key={say.id} className={`fw-say${say.long ? ' is-long' : ''}`} role="status">{say.text}</p>}
+    {town.night && !won && <Supper town={town} />}
+    <footer className="fw-tray">
+      <Streak run={game.run} />
+      <div className="fw-left">
+        <Hears town={town} run={game.run} />
+        <Pile refTo={el => { pile.current = el; }} onDown={onStock} onKey={() => turn()} />
+        <Seat game={game} seat={0} was={landing?.seat === 0 && flight.traveling ? landing.was : null} refTo={el => { seats.current[0] = el; }} />
+      </div>
+      <Columns table={game.table} refs={refs} onDown={onCard} onKey={send} />
+      <div className="fw-right">
+        <Seat game={game} seat={1} was={landing?.seat === 1 && flight.traveling ? landing.was : null} refTo={el => { seats.current[1] = el; }} />
+        <Plans town={town} onDown={onPlan} onKey={place} />
+      </div>
+    </footer>
+    {won && bow && <Great town={town} onClose={() => setCheered(true)} />}
+    {menu && <div className="fw-veil is-menu" onPointerDown={event => { if (event.target === event.currentTarget) setMenu(false); }}><section className="fw-sheet" role="dialog" aria-modal="true" aria-label="Menu">
+      <button type="button" className="fw-close" aria-label="Close" onClick={() => setMenu(false)}><Icon name="close" /></button>
+      <h2>Belltown</h2>
+      <ul className="fw-sums"><li><b>{town.total.cards}</b> cards</li><li><b>{town.total.best}</b> best streak</li>{site && <li>{planOf(town, 'tower').name} <b>{Math.floor(site.work / site.need.work * 100)}%</b></li>}</ul>
+      {sure ? <><p>Start over from day 1?</p><button type="button" className="fw-button is-main" onClick={() => { act(() => newGame(freshSeed())); setCheered(false); setMenu(false); }}>Start over</button></>
+        : <button type="button" className="fw-button" onClick={() => setSure(true)}>New game</button>}
+      {settings}
+    </section></div>}
+  </main>;
+}

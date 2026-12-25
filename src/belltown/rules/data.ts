@@ -48,7 +48,7 @@ export const TOWER_AT = [0, 11, 23] as const;
 export const MOST: Partial<Record<Kind, number>> = { garden: 4, woodlot: 3, yard: 3, kitchen: 2, chime: 2, lanterns: 2 };
 /** Each further one of a kind costs this much more, and so does everything as the town fills up. */
 export const DEARER = 0.3;
-export const GROWN = 0.17;
+export const GROWN = 0.25;
 
 /* ---------- Work ---------- */
 /** Things done for one load, and how much is in it. */
@@ -57,7 +57,7 @@ export const YIELD: Record<Good, number> = { food: 2, wood: 2, stone: 2 };
 /** The store holds this much of each, and as much again for every step the bell has risen. */
 export const STORE = 60;
 /** What one person eats in the evening. */
-export const SUPPER = 2;
+export const SUPPER = 3;
 /** What one builder carries at a time. */
 export const CARRY = 2;
 /** With nothing in the store, builders look for it themselves, this many times slower. */
