@@ -1,0 +1,22 @@
+{
+ "format": "motion/1",
+ "id": "stagger",
+ "name": "Its move is broken, and it reels",
+ "cast": {"who": "The one broken", "camera": "The view"},
+ "parts": [
+  {"id": "all", "length": 1.0}
+ ],
+ "tracks": [
+  {"on": "who", "of": "x", "way": "add", "keys": [[0, 0, "out"], [0.16, -0.6, "smooth"], [0.95, 0]]},
+  {"on": "who", "of": "y", "way": "add", "keys": [[0, 0, "out"], [0.12, 0.24, "in"], [0.28, 0]]},
+  {"on": "who", "of": "r", "way": "add", "keys": [[0, 0, "out"], [0.12, -24, "smooth"], [0.4, -10, "smooth"], [0.6, -16, "smooth"], [0.95, 0]]},
+  {"on": "who", "of": "sx", "way": "times", "keys": [[0, 1, "out"], [0.05, 0.8, "back"], [0.4, 1]]},
+  {"on": "who", "of": "sy", "way": "times", "keys": [[0, 1, "out"], [0.05, 1.14, "back"], [0.4, 1]]},
+  {"on": "who", "of": "flash", "keys": [[0, 1, "hold"], [0.04, 1, "out"], [0.2, 0]]},
+  {"on": "camera", "of": "push", "way": "add", "keys": [[0, 0, "out"], [0.05, 1.6, "smooth"], [0.7, 0]]},
+  {"on": "camera", "of": "shake", "way": "add", "keys": [[0, 1.2, "out"], [0.45, 0]]}
+ ],
+ "stops": [
+  {"at": 0.05, "for": 0.13}
+ ]
+}

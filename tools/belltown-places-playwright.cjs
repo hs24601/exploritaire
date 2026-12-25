@@ -12,8 +12,8 @@ const executablePath = process.env.PW_CHROMIUM || (fs.existsSync('/opt/pw-browse
     // The game's own clock stands still, so the party stays where it is put.
     for (let i = 0; i < 300 && !(await page.evaluate(() => !!window.__town)); i++) { await page.clock.runFor(50); await page.waitForTimeout(50); }
     await page.evaluate(async place => {
-      const { depart } = await import('/src/belltown/rules/game.ts'), { setOut, volunteers } = await import('/src/belltown/rules/trip.ts'), { WILDS } = await import('/src/belltown/rules/wilds.ts');
-      window.__belltown.act(game => { const who = volunteers(game.town); return { ...depart(game, 'whisper', who), trip: { ...setOut(game.town, place, who, 41), room: WILDS[place].rooms.length - 1 } }; });
+      const { depart } = await import('/src/belltown/rules/game.ts'), { setOut, volunteers } = await import('/src/belltown/rules/trip.ts');
+      window.__belltown.act(game => { const who = volunteers(game.town); return { ...depart(game, 'whisper', who), trip: { ...setOut(game.town, place, who, 41), path: ['boss'], room: 0 } }; });
     }, place);
     for (let i = 0; i < 40 && !(await page.evaluate(() => window.__town.road().on)); i++) { await page.clock.runFor(20); await page.waitForTimeout(50); }
     const url = await page.evaluate(() => {

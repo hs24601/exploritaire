@@ -6,6 +6,7 @@ import { height } from '../../furrow3d/engine/land';
 import { CENTRE, GATE, LOVES, isHouse, type Good, type Kind, type Tile, type Trade } from '../rules/data';
 import { BELL, placeAt, spotOf, tradeOf, type Act, type Person, type Town } from '../rules/town';
 import { HATS, SHIRTS } from './clothes';
+import { CAT, DOG, frameOf, standing, strideOf } from './kin';
 import { ROAD_IN } from './place';
 
 const MANY = 40, LOADS: Good[] = ['food', 'wood', 'stone'], KIT: Tool[] = ['hammer', 'axe', 'pickaxe', 'hoe'];
@@ -40,13 +41,13 @@ class Someone {
 
 export function createCrowd(pictures: { hero: THREE.Texture; banks: THREE.Texture }, material: THREE.Material, hit: Hit) {
   const group = new THREE.Group();
-  const packs = [{ rows: 6, ...cutout(pictures.hero, [1, 1], 'dogs', MANY) }, { rows: 5, ...cutout(pictures.banks, [1, 1], 'cats', MANY) }].map(({ rows, mesh }) => {
+  const packs = [{ kin: DOG, ...cutout(pictures.hero, [1, 1], 'dogs', MANY) }, { kin: CAT, ...cutout(pictures.banks, [1, 1], 'cats', MANY) }].map(({ kin, mesh }) => {
     const many = mesh as THREE.InstancedMesh, attribute = (n: number) => new THREE.InstancedBufferAttribute(new Float32Array(MANY * n), n);
     const frame = attribute(4), body = attribute(3), coat = attribute(4), cloth = attribute(3);
     many.geometry.setAttribute('aFrame', frame); many.geometry.setAttribute('aBody', body); many.geometry.setAttribute('aCoat', coat); many.geometry.setAttribute('aCloth', cloth);
     many.count = 0;
     group.add(many);
-    return { rows, mesh: many, frame, body, coat, cloth, n: 0 };
+    return { kin, mesh: many, frame, body, coat, cloth, n: 0 };
   });
   const pool = (geometry: THREE.BufferGeometry, by: THREE.Material, shadow: boolean) => { const mesh = new THREE.InstancedMesh(geometry, by, MANY); mesh.count = 0; mesh.castShadow = shadow; mesh.frustumCulled = false; group.add(mesh); return mesh; };
   const foot = spot(0.86, 0.46), feet = pool(foot.geometry, foot.material as THREE.Material, false);
@@ -211,16 +212,15 @@ export function createCrowd(pictures: { hero: THREE.Texture; banks: THREE.Textur
 
       /* And how it looks. */
       const pack = packs[+one.who.cat], { slot, tall } = one;
-      let seen = one.heading - facing.value; seen = Math.atan2(Math.sin(seen), Math.cos(seen));
-      const column = Math.min(4, Math.round(Math.abs(seen) / (Math.PI / 4))), west = seen < -0.2 && column > 0 && column < 4, w = 0.2, h = 1 / pack.rows, row = walking ? 1 + (Math.floor(one.stride) % 4) : 0;
-      pack.frame.setXYZW(slot, west ? (column + 1) * w : column * w, 1 - (row + 1) * h, west ? -w : w, h);
+      const { card, sole } = pack.kin;
+      const [aside, crown] = frameOf(pack.kin, walking ? strideOf(one.stride) : standing, one.heading - facing.value, pack.frame, slot);
       const hop = walking ? Math.abs(Math.sin(one.stride * Math.PI / 2)) * 0.06 : Math.sin(one.pop * Math.PI) * 0.16 + (one.joy > 0 ? Math.abs(Math.sin(now * 5.2 + index)) * 0.13 * Math.min(1, one.joy) : 0) + one.set * ready * Math.abs(Math.sin(now * 3.4 + index * 1.3)) * 0.05, squash = Math.sin(one.pop * Math.PI) * 0.07, breath = walking ? 0 : Math.sin(now * 2.1 + index) * 0.008;
-      pack.body.setXYZ(slot, tall * (1 + squash), tall * (1 - squash + breath), one.aura * 0.75);
-      pack.mesh.setMatrixAt(slot, matrix.makeTranslation(one.at.x, one.at.y - 0.035 * tall + hop, one.at.z));
+      pack.body.setXYZ(slot, card * (1 + squash), card * (1 - squash + breath), one.aura * 0.75);
+      pack.mesh.setMatrixAt(slot, matrix.makeTranslation(one.at.x, one.at.y - sole + hop, one.at.z));
       feet.setMatrixAt(index, matrix.makeTranslation(one.at.x, one.at.y + 0.035, one.at.z));
       turn.setFromAxisAngle(up, one.heading);
       const lift = one.who.cat ? 0.56 : 0.78;
-      if (one.hat) { const n = hatted[one.hat] ?? 0; hatted[one.hat] = n + 1; hats[one.hat].setMatrixAt(n, matrix.compose(at.set(one.at.x, one.at.y + tall * (lift - 0.045) * (1 - squash) + hop, one.at.z), turn, size)); }
+      if (one.hat) { const n = hatted[one.hat] ?? 0; hatted[one.hat] = n + 1; hats[one.hat].setMatrixAt(n, matrix.compose(at.set(one.at.x + aside * Math.cos(facing.value), one.at.y + crown * (1 - squash) + hop, one.at.z - aside * Math.sin(facing.value)), turn, size)); }
       if (one.load) {
         loads[one.load].setMatrixAt(loaded[one.load]++, matrix.compose(at.set(one.at.x, one.at.y + tall * lift + hop + (one.hat ? 0.12 : 0), one.at.z), turn, size));
       } else if ((one.set > 0.3 || one.tool && (one.busy > 0 || one.labour > 0)) && !walking) {

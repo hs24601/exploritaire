@@ -1,0 +1,25 @@
+{
+ "format": "motion/1",
+ "id": "hurt",
+ "name": "Knocked back, and finds their feet",
+ "cast": {"who": "The one struck", "camera": "The view"},
+ "parts": [
+  {"id": "all", "length": 0.72}
+ ],
+ "tracks": [
+  {"on": "who", "of": "x", "way": "add", "keys": [[0, 0, "out"], [0.12, -0.42, "smooth"], [0.62, 0]]},
+  {"on": "who", "of": "y", "way": "add", "keys": [[0, 0, "out"], [0.08, 0.12, "in"], [0.18, 0]]},
+  {"on": "who", "of": "r", "way": "add", "keys": [[0, 0, "out"], [0.09, -17, "smooth"], [0.3, -8, "smooth"], [0.6, 0]]},
+  {"on": "who", "of": "sx", "way": "times", "keys": [[0, 1, "out"], [0.05, 0.86, "back"], [0.3, 1]]},
+  {"on": "who", "of": "sy", "way": "times", "keys": [[0, 1, "out"], [0.05, 1.08, "back"], [0.3, 1]]},
+  {"on": "who", "of": "red", "keys": [[0, 1, "smooth"], [0.4, 0]]},
+  {"on": "camera", "of": "shake", "way": "add", "keys": [[0, 1, "out"], [0.34, 0]]},
+  {"on": "camera", "of": "push", "way": "add", "keys": [[0, 0, "out"], [0.06, 0.5, "smooth"], [0.4, 0]]}
+ ],
+ "clips": [
+  {"on": "who", "clip": "recoil", "at": 0}
+ ],
+ "stops": [
+  {"at": 0.045, "for": 0.07}
+ ]
+}

@@ -27,6 +27,9 @@ const ready = () => {
 };
 const pitch = (step: number) => 262 * 2 ** ((SCALE[step % 5] + 12 * Math.floor(step / 5)) / 12);
 
+/** The page's one voice, for sounds made elsewhere. Null while it is muted or nobody has touched the page yet. */
+export const voice = () => (ready() ? audio : null);
+
 export const sound = {
   card(run: number, flourish: boolean) {
     if (!ready()) return;

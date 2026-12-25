@@ -1,0 +1,26 @@
+{
+ "format": "motion/1",
+ "id": "cast",
+ "name": "Gathers, rises and lets it go",
+ "cast": {"who": "The one who casts", "camera": "The view"},
+ "parts": [
+  {"id": "all", "length": 1.25}
+ ],
+ "tracks": [
+  {"on": "who", "of": "y", "keys": [[0.18, 0, "out"], [0.44, 0.5, "smooth"], [0.74, 0.46, "in"], [0.94, 0]]},
+  {"on": "who", "of": "r", "keys": [[0, 0, "smooth"], [0.18, -5, "smooth"], [0.44, 4, "smooth"], [0.9, 0]]},
+  {"on": "who", "of": "sx", "keys": [[0, 1, "smooth"], [0.18, 1.1, "in"], [0.3, 0.93, "smooth"], [0.5, 1], [0.94, 1, "out"], [0.99, 1.08, "back"], [1.16, 1]]},
+  {"on": "who", "of": "sy", "keys": [[0, 1, "smooth"], [0.18, 0.84, "in"], [0.3, 1.1, "smooth"], [0.5, 1], [0.94, 1, "out"], [0.99, 0.9, "back"], [1.16, 1]]},
+  {"on": "who", "of": "raise", "keys": [[0, 0, "smooth"], [0.18, -0.08, "out"], [0.36, 0.42, "smooth"], [0.74, 0.38, "smooth"], [1, 0]]},
+  {"on": "who", "of": "arm", "keys": [[0, 0, "smooth"], [0.18, -24, "smooth"], [0.4, 14, "smooth"], [0.95, 0]]},
+  {"on": "who", "of": "glow", "keys": [[0, 0, "smooth"], [0.26, 1, "smooth"], [0.74, 1, "smooth"], [1.2, 0]]},
+  {"on": "camera", "of": "push", "way": "add", "keys": [[0, 0, "smooth"], [0.34, 0.8, "smooth"], [1.1, 0]]}
+ ],
+ "clips": [
+  {"on": "who", "clip": "crouch", "at": 0},
+  {"on": "who", "clip": "stance", "at": 0.2}
+ ],
+ "cues": [
+  {"at": 0.3, "do": "burst"}
+ ]
+}

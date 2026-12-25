@@ -9,6 +9,7 @@ import { blowOf, moveOf, type Beat, type Trip } from '../rules/trip';
 import { ARMS, FOES } from '../rules/wilds';
 import { createStage, loadPictures, type Stage } from '../world/stage';
 import { Glyph } from './bits';
+import { noise } from './noises';
 
 /** What a lot is worth to a plan: whether the bell is heard there, and the neighbours it helps. */
 function worth(town: Town, kind: Kind, lot: number): { heard: boolean; more: string } {
@@ -40,7 +41,7 @@ export function World({ trip, beats, beaten, away, horn, town, ring, rings, line
   latest.current = town;
   const { scene: stage, trouble, round } = useScene(host, canvas, async (drawing, level, calm) => {
     const made = createStage(drawing, await loadPictures(`${import.meta.env.BASE_URL}assets/runtime/`), level, calm);
-    made.sync(latest.current, null);
+    made.heed(noise); made.sync(latest.current, null);
     return made;
   }, '__town');
   const seen = useRef(rings);

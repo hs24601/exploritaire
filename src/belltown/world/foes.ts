@@ -93,7 +93,7 @@ export function foeMaterial() {
   const material = paint(new THREE.MeshLambertMaterial({ vertexColors: true }), {
     key: 'foe', uniforms: { uFlash: flash, uPale: pale }, vertexHead: 'varying vec3 vUp;', placed: 'vUp = mat3(modelMatrix) * objectNormal;', head: 'varying vec3 vUp; uniform float uFlash, uPale;',
     colour: 'float strokes = texture2D(uPaint, vec2(vWorld.x + vWorld.z * .6, vWorld.y) * vec2(.6, .9)).b; diffuseColor.rgb *= .8 + .34 * strokes; float grey = dot(diffuseColor.rgb, vec3(.3, .55, .15)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(grey) * vec3(.8, .95, 1.25) + .06, uPale * .6);',
-    light: 'float edge = pow(1. - max(dot(normalize(cameraPosition - vWorld), normalize(vUp)), 0.), 2.5); outgoingLight += edge * (uSunColour * .16 + uHorizon * .3) * (diffuseColor.rgb + .12); outgoingLight = mix(outgoingLight, vec3(2.2, 1.9, 1.6), uFlash);',
+    light: 'float edge = pow(1. - max(dot(normalize(cameraPosition - vWorld), normalize(vUp)), 0.), 2.5); outgoingLight += edge * (uSunColour * .16 + uHorizon * .3) * (diffuseColor.rgb + .12); outgoingLight = mix(outgoingLight, diffuseColor.rgb * 2.2 + vec3(.34, .28, .2), uFlash);',
   });
   return { material, flash, pale };
 }

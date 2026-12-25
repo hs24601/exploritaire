@@ -1,0 +1,204 @@
+{
+  "format": "pack/1",
+  "kind": "sheet",
+  "id": "banks-walk",
+  "revision": 1,
+  "subject": "banks",
+  "name": "Banks, walking",
+  "state": "approved",
+  "files": {
+    "color": "banks-walk.webp"
+  },
+  "cell": [
+    200,
+    200
+  ],
+  "views": [
+    "front",
+    "front-side",
+    "side",
+    "back-side",
+    "back"
+  ],
+  "poses": [
+    "stand",
+    "walk1",
+    "walk2",
+    "walk3",
+    "walk4"
+  ],
+  "ground": [
+    0.5,
+    0.96
+  ],
+  "tall": 145,
+  "metres": 0.94,
+  "clips": {
+    "stand": {
+      "poses": [
+        "stand"
+      ],
+      "fps": 1,
+      "loop": true
+    },
+    "walk": {
+      "poses": [
+        "walk1",
+        "walk2",
+        "walk3",
+        "walk4"
+      ],
+      "fps": 8,
+      "loop": true
+    },
+    "stance": {
+      "poses": [
+        "stand"
+      ],
+      "fps": 1,
+      "loop": true
+    },
+    "strike": {
+      "poses": [
+        "stand",
+        "stand",
+        "stand",
+        "walk1",
+        "walk1",
+        "walk1",
+        "walk3",
+        "walk4"
+      ],
+      "fps": 12,
+      "hit": 3
+    },
+    "recoil": {
+      "poses": [
+        "walk3",
+        "walk3",
+        "walk4",
+        "stand"
+      ],
+      "fps": 6
+    }
+  },
+  "made": {
+    "by": "ImageGen",
+    "on": "2026-12-24",
+    "record": "exploritaire furrow/v1"
+  },
+  "marks": {
+    "head": {
+      "stand": {
+        "front": [
+          0.43,
+          0.4
+        ],
+        "front-side": [
+          0.625,
+          0.42
+        ],
+        "side": [
+          0.725,
+          0.525
+        ],
+        "back-side": [
+          0.65,
+          0.34
+        ],
+        "back": [
+          0.49,
+          0.33
+        ]
+      },
+      "walk1": {
+        "front": [
+          0.42,
+          0.395
+        ],
+        "front-side": [
+          0.63,
+          0.415
+        ],
+        "side": [
+          0.715,
+          0.54
+        ],
+        "back-side": [
+          0.65,
+          0.33
+        ],
+        "back": [
+          0.5,
+          0.31
+        ]
+      },
+      "walk2": {
+        "front": [
+          0.43,
+          0.4
+        ],
+        "front-side": [
+          0.625,
+          0.42
+        ],
+        "side": [
+          0.725,
+          0.525
+        ],
+        "back-side": [
+          0.65,
+          0.34
+        ],
+        "back": [
+          0.49,
+          0.33
+        ]
+      },
+      "walk3": {
+        "front": [
+          0.43,
+          0.4
+        ],
+        "front-side": [
+          0.61,
+          0.415
+        ],
+        "side": [
+          0.705,
+          0.55
+        ],
+        "back-side": [
+          0.65,
+          0.335
+        ],
+        "back": [
+          0.5,
+          0.335
+        ]
+      },
+      "walk4": {
+        "front": [
+          0.445,
+          0.39
+        ],
+        "front-side": [
+          0.61,
+          0.42
+        ],
+        "side": [
+          0.68,
+          0.525
+        ],
+        "back-side": [
+          0.63,
+          0.335
+        ],
+        "back": [
+          0.465,
+          0.31
+        ]
+      }
+    }
+  }
+}

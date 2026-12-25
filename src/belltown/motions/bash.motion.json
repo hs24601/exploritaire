@@ -1,0 +1,28 @@
+{
+ "format": "motion/1",
+ "id": "bash",
+ "name": "Shield first",
+ "cast": {"who": "The one who does it"},
+ "parts": [
+  {"id": "all", "length": 0.94}
+ ],
+ "tracks": [
+  {"on": "who", "of": "x", "keys": [[0, 0, "smooth"], [0.13, -0.16, "in"], [0.27, 0]]},
+  {"on": "who", "of": "near", "keys": [[0.13, 0, "in"], [0.27, 0.92, "hold"], [0.42, 0.92, "smooth"], [0.86, 0]]},
+  {"on": "who", "of": "y", "keys": [[0.42, 0, "out"], [0.6, 0.2, "in"], [0.78, 0]]},
+  {"on": "who", "of": "r", "keys": [[0, 0, "smooth"], [0.13, -7, "in"], [0.27, 17, "smooth"], [0.5, 4, "smooth"], [0.84, 0]]},
+  {"on": "who", "of": "sx", "keys": [[0, 1, "smooth"], [0.13, 1.06, "in"], [0.27, 0.93, "back"], [0.44, 1]]},
+  {"on": "who", "of": "sy", "keys": [[0, 1, "smooth"], [0.13, 0.91, "in"], [0.27, 1.05, "back"], [0.44, 1]]},
+  {"on": "who", "of": "reach", "keys": [[0, 0, "smooth"], [0.13, -0.1, "in"], [0.27, 0.3, "smooth"], [0.45, 0.2, "smooth"], [0.7, 0]]},
+  {"on": "who", "of": "raise", "keys": [[0, 0, "smooth"], [0.13, 0.06, "in"], [0.27, 0.14, "smooth"], [0.7, 0]]}
+ ],
+ "clips": [
+  {"on": "who", "clip": "strike", "at": 0.02}
+ ],
+ "cues": [
+  {"at": 0.27, "do": "hit"}
+ ],
+ "stops": [
+  {"at": 0.275, "for": 0.07}
+ ]
+}

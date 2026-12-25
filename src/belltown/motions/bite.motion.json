@@ -1,0 +1,24 @@
+{
+ "format": "motion/1",
+ "id": "bite",
+ "name": "Draws back, leaps in, and is off again",
+ "cast": {"who": "The one that attacks"},
+ "parts": [
+  {"id": "all", "length": 1.0}
+ ],
+ "tracks": [
+  {"on": "who", "of": "x", "keys": [[0, 0, "smooth"], [0.22, -0.34, "in"], [0.34, 0]]},
+  {"on": "who", "of": "near", "keys": [[0.22, 0, "in"], [0.36, 0.86, "hold"], [0.46, 0.86, "smooth"], [0.9, 0]]},
+  {"on": "who", "of": "y", "keys": [[0.2, 0, "out"], [0.29, 0.3, "in"], [0.37, 0.05, "smooth"], [0.5, 0, "out"], [0.66, 0.26, "in"], [0.84, 0]]},
+  {"on": "who", "of": "r", "keys": [[0, 0, "smooth"], [0.22, -10, "in"], [0.36, 12, "smooth"], [0.8, 0]]},
+  {"on": "who", "of": "sx", "keys": [[0, 1, "smooth"], [0.22, 1.1, "in"], [0.32, 0.9, "smooth"], [0.38, 1.1, "back"], [0.6, 1]]},
+  {"on": "who", "of": "sy", "keys": [[0, 1, "smooth"], [0.22, 0.84, "in"], [0.32, 1.12, "smooth"], [0.38, 0.9, "back"], [0.6, 1]]},
+  {"on": "who", "of": "arms", "keys": [[0, 0, "smooth"], [0.22, -120, "in"], [0.36, 20, "smooth"], [0.8, 0]]}
+ ],
+ "cues": [
+  {"at": 0.36, "do": "land"}
+ ],
+ "stops": [
+  {"at": 0.365, "for": 0.06}
+ ]
+}

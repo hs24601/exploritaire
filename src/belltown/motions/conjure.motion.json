@@ -1,0 +1,19 @@
+{
+ "format": "motion/1",
+ "id": "conjure",
+ "name": "Rises up and calls something over the party",
+ "cast": {"who": "The one that attacks"},
+ "parts": [
+  {"id": "all", "length": 1.2}
+ ],
+ "tracks": [
+  {"on": "who", "of": "y", "keys": [[0, 0, "smooth"], [0.4, 0.3, "smooth"], [0.7, 0.26, "in"], [0.95, 0]]},
+  {"on": "who", "of": "sx", "keys": [[0, 1, "smooth"], [0.2, 1.06, "smooth"], [0.42, 0.93, "smooth"], [0.95, 1]]},
+  {"on": "who", "of": "sy", "keys": [[0, 1, "smooth"], [0.2, 0.92, "smooth"], [0.42, 1.1, "smooth"], [0.95, 1]]},
+  {"on": "who", "of": "arms", "keys": [[0, 0, "smooth"], [0.4, -150, "smooth"], [0.7, -140, "smooth"], [1.1, 0]]},
+  {"on": "who", "of": "lit", "keys": [[0, 0, "smooth"], [0.4, 1.6, "smooth"], [1.2, 0]]}
+ ],
+ "cues": [
+  {"at": 0.44, "do": "land"}
+ ]
+}

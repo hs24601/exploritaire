@@ -42,10 +42,10 @@ function listen(before: Game, after: Game) {
   if (after.ring?.opened.length) sound.build();
   if (after.town.bell > before.town.bell || after.town.day !== before.town.day) sound.glad();
 }
-/** Only the loudest thing of a beat on the road is heard. */
+/** Blows are heard when they land (ui/noises.ts); this is for what is won. */
 function heard(beats: Beat[]) {
   const kinds = new Set(beats.map(b => b.kind));
-  if (kinds.has('won') || kinds.has('found') || kinds.has('gear') || kinds.has('level')) sound.glad(); else if (beats.some(b => b.kind === 'blow' && b.n > 0)) sound.hurt(); else if (kinds.has('break')) sound.build(); else if (kinds.has('hit')) sound.strike(kinds.has('art'));
+  if (kinds.has('won') || kinds.has('found') || kinds.has('gear') || kinds.has('level')) sound.glad();
 }
 const list = (names: string[]) => (names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0]);
 /** A shift is worked off in about the time it takes to play for the next. If that one rings early, everyone hurries to finish. */

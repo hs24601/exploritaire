@@ -132,7 +132,7 @@ body:has(.bt-app.is-over) .vg-ghost { opacity: 0; }
 .bt-columns.is-done { filter: brightness(.6) saturate(.6); transition: filter .4s; }
 
 /* A fork in the road: two boards to choose from, wherever the page is looking. */
-.bt-app .bt-road.bt-fork { gap: calc(var(--u) * 8); padding: calc(var(--u) * 6); min-height: 0; top: auto; bottom: calc(100% + var(--u) * 12); } .bt-app .bt-way { display: flex; align-items: center; gap: .55em; min-height: calc(var(--u) * 46); padding: .3em .9em .35em .6em; border: 2px solid #5a3412; border-radius: 10px; background: linear-gradient(#f0c272, #cf923c); color: #3b210c; font: inherit; text-align: left; cursor: pointer; box-shadow: 0 3px 0 #5a3412; transition: translate .15s; } .bt-app .bt-way:hover { translate: 0 -2px; } .bt-way .fw-icon { flex: none; width: 1.9em; height: 1.9em; } .bt-way span { display: grid; } .bt-way b { font-size: 1.06em; } .bt-way small { display: none; font: 700 16px/1.15 Manrope, sans-serif; }
+.bt-app .bt-road.bt-fork { gap: calc(var(--u) * 8); padding: calc(var(--u) * 6); min-height: 0; top: auto; bottom: calc(100% + var(--u) * 30); } .bt-app .bt-way { display: flex; align-items: center; gap: .55em; min-height: calc(var(--u) * 46); padding: .3em .9em .35em .6em; border: 2px solid #5a3412; border-radius: 10px; background: linear-gradient(#f0c272, #cf923c); color: #3b210c; font: inherit; text-align: left; cursor: pointer; box-shadow: 0 3px 0 #5a3412; transition: translate .15s; } .bt-app .bt-way:hover { translate: 0 -2px; } .bt-way .fw-icon { flex: none; width: 1.9em; height: 1.9em; } .bt-way span { display: grid; } .bt-way b { font-size: 1.06em; } .bt-way small { display: none; font: 700 16px/1.15 Manrope, sans-serif; }
 .is-road .bt-way { min-height: calc(var(--u) * 70); } .is-road .bt-way small { display: block; max-width: calc(var(--u) * 190); }
 
 /* What a boss lays over the deal. */
@@ -144,16 +144,22 @@ body:has(.bt-app.is-over) .vg-ghost { opacity: 0; }
 .bt-frost { filter: drop-shadow(0 2px 3px #0004); } .fw-card.is-spent .bt-token { opacity: .35; }
 .fw-card[class*='is-bud-'] .bt-token { color: #2f7a36; } .fw-card.is-bud-1 .bt-token { scale: 1.08; } .fw-card.is-bud-2 .bt-token { scale: 1.18; } .fw-card.is-bud-3 .bt-token { scale: 1.28; }
 .bt-fly { position: absolute; z-index: 10; left: 50%; top: calc(var(--u) * 40); translate: -50% 0; pointer-events: none; animation: bt-hover 1.6s ease-in-out infinite alternate; } .bt-fly b { display: grid; place-items: center; min-width: 2em; height: 1.7em; border-radius: 99px; background: radial-gradient(circle, #fffde0, #ffe25a 55%, #ffb82e); box-shadow: 0 0 calc(var(--u) * 16) calc(var(--u) * 5) #ffe25abb; color: #5a3a00; font: 800 max(16px, calc(var(--u) * 17))/1 Manrope, sans-serif; } @keyframes bt-hover { from { margin-top: -3px; } to { margin-top: 4px; } }
-@media (prefers-reduced-motion: reduce) { .bt-fly, .bt-wall, .fw-card.is-half, .fw-card.is-spore .fw-face > b { animation: none !important; } }
+/* What there is to say leaves room for the story of the road, and for what stands on it. */
+.bt-app:has(.fw-slate) .fw-say { white-space: normal; width: max-content; max-width: calc(100% - var(--u) * 850); }
+@media (min-aspect-ratio: 5/4) { .bt-app.is-road .fw-say { top: calc(var(--u) * 50); } }
+@media (max-aspect-ratio: 5/4) { .bt-app:has(.bt-home) .fw-say { display: none; } .bt-app:has(.fw-slate) .fw-say { max-width: calc(100% - 24px); } }
+@media (max-aspect-ratio: 5/4) { .bt-app:has(.bt-fork) .bt-holding .bt-hp { visibility: hidden; } }
+@media (max-width: 640px) and (max-height: 700px) { .bt-app.is-road .fw-say { top: 56px; } .bt-app.is-road:has(.fw-say) .fw-purse { visibility: hidden; } }
+@media (prefers-reduced-motion: reduce) { .bt-app .fw-slate, .bt-fly, .bt-wall, .fw-card.is-half, .fw-card.is-spore .fw-face > b { animation: none !important; } }
 
 @media (max-aspect-ratio: 5/4) {
   .bt-app.is-party .fw-tray { grid-template-columns: calc(var(--u) * 80) repeat(var(--ups), minmax(0, 1fr)); } .is-2-up { --ups: 2; } .is-3-up { --ups: 3; } .is-4-up { --ups: 4; } .bt-app.is-party .fw-columns { grid-column: 1 / -1; }
   .bt-app.is-party .bt-own { grid-area: 2 / auto / 4 / auto; position: relative; left: 0 !important; right: auto !important; width: 100%; height: 100%; } .bt-own .fw-card { width: calc(100% - var(--u) * 8); height: calc(100% - var(--u) * 30) !important; }
   .bt-own .fw-face > b { translate: calc(var(--u) * 6) 0; }
-  .bt-app .bt-road.bt-fork { bottom: auto; top: calc(var(--u) * -78 - 62px); } .is-road .bt-way small { max-width: 210px; }
+  .bt-app .bt-road.bt-fork { bottom: calc(100% + var(--u) * 122); } .is-road .bt-way small { max-width: 210px; }
 }
 @media (max-width: 640px) {
   .bt-app.is-party .fw-tray { grid-template-columns: calc(var(--u) * 54) repeat(var(--ups), minmax(0, 1fr)); gap: calc(var(--u) * 6) calc(var(--u) * 7); } .bt-app .bt-who .bt-face { width: calc(var(--u) * 34); height: calc(var(--u) * 34); } .bt-who { left: calc(var(--u) * -4); top: calc(var(--u) * -10); } .bt-arm { right: 3px; top: 3px; } .bt-arm img { width: calc(var(--u) * 19); height: calc(var(--u) * 19); } .bt-art { height: calc(var(--u) * 19); } .bt-art b { letter-spacing: -.05em; }
-  .bt-app .bt-road.bt-fork { left: calc(50% - var(--wide) / 2); right: calc(50% - var(--wide) / 2); justify-content: space-between; } .bt-app .bt-way { flex: 1; padding: .3em .5em; gap: .35em; } .is-road .bt-way small { max-width: none; } .bt-way .fw-icon { width: 1.5em; height: 1.5em; }
+  .bt-app .bt-road.bt-fork { bottom: calc(100% + var(--u) * 108); left: calc(50% - var(--wide) / 2); right: calc(50% - var(--wide) / 2); justify-content: space-between; } .bt-app .bt-way { flex: 1; padding: .3em .5em; gap: .35em; } .is-road .bt-way small { max-width: none; } .bt-way .fw-icon { width: 1.5em; height: 1.5em; }
   .bt-wall b { font-size: calc(var(--u) * 22); } .bt-fly { top: calc(var(--u) * 30); }
 }

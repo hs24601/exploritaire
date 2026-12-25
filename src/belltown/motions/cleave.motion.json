@@ -1,0 +1,34 @@
+{
+ "format": "motion/1",
+ "id": "cleave",
+ "name": "A leap and a great cut from above",
+ "cast": {"who": "The one who does it", "arc": "The bright arc a blade leaves", "camera": "The view"},
+ "parts": [
+  {"id": "all", "length": 1.3}
+ ],
+ "tracks": [
+  {"on": "who", "of": "x", "keys": [[0, 0, "smooth"], [0.2, -0.28, "in"], [0.5, 0]]},
+  {"on": "who", "of": "near", "keys": [[0.2, 0, "smooth"], [0.46, 0.92, "hold"], [0.72, 0.92, "smooth"], [1.12, 0]]},
+  {"on": "who", "of": "y", "keys": [[0.2, 0, "out"], [0.36, 1.05, "in"], [0.48, 0, "hold"], [0.74, 0, "out"], [0.9, 0.42, "in"], [1.08, 0]]},
+  {"on": "who", "of": "r", "keys": [[0, 0, "smooth"], [0.2, -13, "smooth"], [0.36, -18, "in"], [0.48, 20, "smooth"], [0.74, 10, "smooth"], [1.1, 0]]},
+  {"on": "who", "of": "sx", "keys": [[0, 1, "smooth"], [0.2, 1.12, "in"], [0.28, 0.93, "smooth"], [0.48, 1.12, "back"], [0.66, 1], [1.08, 1, "out"], [1.13, 1.07, "back"], [1.3, 1]]},
+  {"on": "who", "of": "sy", "keys": [[0, 1, "smooth"], [0.2, 0.82, "in"], [0.28, 1.1, "smooth"], [0.48, 0.84, "back"], [0.66, 1], [1.08, 1, "out"], [1.13, 0.91, "back"], [1.3, 1]]},
+  {"on": "who", "of": "arm", "keys": [[0, 0, "out"], [0.24, -130, "smooth"], [0.37, -150, "in"], [0.49, 122, "out"], [0.7, 130, "smooth"], [1.05, 0]]},
+  {"on": "who", "of": "raise", "keys": [[0, 0, "out"], [0.24, 0.24, "in"], [0.49, 0]]},
+  {"on": "who", "of": "glow", "keys": [[0, 0, "smooth"], [0.2, 1, "smooth"], [0.6, 1, "smooth"], [1.1, 0]]},
+  {"on": "arc", "of": "sweep", "keys": [[0.42, 0, "out"], [0.58, 1, "hold"]]},
+  {"on": "arc", "of": "o", "keys": [[0.42, 1, "smooth"], [0.54, 1, "smooth"], [0.78, 0]]},
+  {"on": "camera", "of": "push", "way": "add", "keys": [[0, 0, "smooth"], [0.4, 0.7, "in"], [0.48, 1.5, "out"], [1.1, 0]]},
+  {"on": "camera", "of": "shake", "way": "add", "keys": [[0.48, 0, "hold"], [0.485, 1, "out"], [0.8, 0]]}
+ ],
+ "clips": [
+  {"on": "who", "clip": "strike", "at": 0.2}
+ ],
+ "cues": [
+  {"at": 0.3, "do": "whoosh"},
+  {"at": 0.48, "do": "hit"}
+ ],
+ "stops": [
+  {"at": 0.485, "for": 0.12}
+ ]
+}

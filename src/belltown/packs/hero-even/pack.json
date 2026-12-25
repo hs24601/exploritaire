@@ -1,0 +1,242 @@
+{
+  "format": "pack/1",
+  "kind": "sheet",
+  "id": "hero-even",
+  "revision": 1,
+  "subject": "hero",
+  "name": "Hero, evened out",
+  "state": "draft",
+  "files": {
+    "color": "hero-even.webp"
+  },
+  "cell": [
+    216,
+    216
+  ],
+  "views": [
+    "front",
+    "front-side",
+    "side",
+    "back-side",
+    "back"
+  ],
+  "poses": [
+    "stand",
+    "walk1",
+    "walk2",
+    "walk3",
+    "walk4",
+    "crouch"
+  ],
+  "ground": [
+    0.5,
+    0.96
+  ],
+  "tall": 199,
+  "metres": 1.45,
+  "clips": {
+    "stand": {
+      "poses": [
+        "stand"
+      ],
+      "fps": 1,
+      "loop": true
+    },
+    "walk": {
+      "poses": [
+        "walk1",
+        "walk2",
+        "walk3",
+        "walk4"
+      ],
+      "fps": 8,
+      "loop": true
+    },
+    "stance": {
+      "poses": [
+        "stand"
+      ],
+      "fps": 1,
+      "loop": true
+    },
+    "strike": {
+      "poses": [
+        "crouch",
+        "crouch",
+        "crouch",
+        "walk1",
+        "walk1",
+        "walk1",
+        "walk1",
+        "walk4"
+      ],
+      "fps": 12,
+      "hit": 3
+    },
+    "recoil": {
+      "poses": [
+        "walk3",
+        "walk3",
+        "walk4",
+        "stand"
+      ],
+      "fps": 6
+    },
+    "crouch": {
+      "poses": [
+        "crouch"
+      ],
+      "fps": 1,
+      "loop": true
+    }
+  },
+  "low": [
+    "crouch"
+  ],
+  "made": {
+    "by": "studio-kit cut",
+    "on": "2026-12-25",
+    "from": [
+      {
+        "what": "hero-walk",
+        "as": "the original"
+      }
+    ]
+  },
+  "marks": {
+    "head": {
+      "stand": {
+        "front": [
+          0.514,
+          0.232
+        ],
+        "front-side": [
+          0.505,
+          0.232
+        ],
+        "side": [
+          0.523,
+          0.232
+        ],
+        "back-side": [
+          0.495,
+          0.232
+        ],
+        "back": [
+          0.49,
+          0.232
+        ]
+      },
+      "walk1": {
+        "front": [
+          0.523,
+          0.231
+        ],
+        "front-side": [
+          0.519,
+          0.287
+        ],
+        "side": [
+          0.519,
+          0.319
+        ],
+        "back-side": [
+          0.495,
+          0.264
+        ],
+        "back": [
+          0.5,
+          0.236
+        ]
+      },
+      "walk2": {
+        "front": [
+          0.509,
+          0.278
+        ],
+        "front-side": [
+          0.514,
+          0.301
+        ],
+        "side": [
+          0.523,
+          0.338
+        ],
+        "back-side": [
+          0.505,
+          0.31
+        ],
+        "back": [
+          0.481,
+          0.282
+        ]
+      },
+      "walk3": {
+        "front": [
+          0.514,
+          0.301
+        ],
+        "front-side": [
+          0.523,
+          0.329
+        ],
+        "side": [
+          0.537,
+          0.38
+        ],
+        "back-side": [
+          0.514,
+          0.361
+        ],
+        "back": [
+          0.486,
+          0.31
+        ]
+      },
+      "walk4": {
+        "front": [
+          0.514,
+          0.278
+        ],
+        "front-side": [
+          0.514,
+          0.301
+        ],
+        "side": [
+          0.528,
+          0.338
+        ],
+        "back-side": [
+          0.514,
+          0.324
+        ],
+        "back": [
+          0.495,
+          0.296
+        ]
+      },
+      "crouch": {
+        "front": [
+          0.514,
+          0.611
+        ],
+        "front-side": [
+          0.56,
+          0.593
+        ],
+        "side": [
+          0.542,
+          0.611
+        ],
+        "back-side": [
+          0.644,
+          0.556
+        ],
+        "back": [
+          0.5,
+          0.454
+        ]
+      }
+    }
+  }
+}

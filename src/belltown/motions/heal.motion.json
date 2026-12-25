@@ -1,0 +1,18 @@
+{
+ "format": "motion/1",
+ "id": "heal",
+ "name": "Raises the staff over someone",
+ "cast": {"who": "The one who heals"},
+ "parts": [
+  {"id": "all", "length": 0.8}
+ ],
+ "tracks": [
+  {"on": "who", "of": "y", "keys": [[0.1, 0, "out"], [0.3, 0.12, "in"], [0.5, 0]]},
+  {"on": "who", "of": "raise", "keys": [[0, 0, "out"], [0.2, 0.34, "smooth"], [0.5, 0.3, "smooth"], [0.8, 0]]},
+  {"on": "who", "of": "arm", "keys": [[0, 0, "smooth"], [0.2, -16, "smooth"], [0.5, 16, "smooth"], [0.8, 0]]},
+  {"on": "who", "of": "glow", "keys": [[0, 0, "smooth"], [0.2, 0.8, "smooth"], [0.8, 0]]}
+ ],
+ "cues": [
+  {"at": 0.16, "do": "mend"}
+ ]
+}

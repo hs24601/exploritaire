@@ -271,6 +271,8 @@ export function createValley(canvas: HTMLCanvasElement, pictures: Pictures, leve
   function draw() {
     if (!farm) return;
     renderer.info.reset();
+    // three.js skips what moved in a crowd on the frame after shadows were drawn, because its own frame count has not turned over yet. Turn it over here.
+    renderer.info.render.frame++;
     const { mirror, shade } = pace.now;
     water.reflect(mirror ? Math.min(2, shade) : 0);
     renderer.shadowMap.needsUpdate = drawn++ % shade === 0;

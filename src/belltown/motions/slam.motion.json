@@ -1,0 +1,27 @@
+{
+ "format": "motion/1",
+ "id": "slam",
+ "name": "Rears up and comes down hard",
+ "cast": {"who": "The one that attacks", "camera": "The view"},
+ "parts": [
+  {"id": "all", "length": 1.35}
+ ],
+ "tracks": [
+  {"on": "who", "of": "x", "keys": [[0, 0, "smooth"], [0.4, -0.3, "in"], [0.56, 0]]},
+  {"on": "who", "of": "near", "keys": [[0.36, 0, "in"], [0.56, 0.5, "hold"], [0.74, 0.5, "smooth"], [1.25, 0]]},
+  {"on": "who", "of": "y", "keys": [[0.1, 0, "smooth"], [0.42, 0.34, "in"], [0.56, 0]]},
+  {"on": "who", "of": "r", "keys": [[0, 0, "smooth"], [0.42, -11, "in"], [0.56, 9, "smooth"], [1, 0]]},
+  {"on": "who", "of": "sx", "keys": [[0, 1, "smooth"], [0.42, 0.94, "in"], [0.57, 1.14, "back"], [0.9, 1]]},
+  {"on": "who", "of": "sy", "keys": [[0, 1, "smooth"], [0.42, 1.1, "in"], [0.57, 0.82, "back"], [0.9, 1]]},
+  {"on": "who", "of": "arms", "keys": [[0, 0, "smooth"], [0.42, -140, "in"], [0.56, 24, "smooth"], [1.1, 0]]},
+  {"on": "who", "of": "lit", "keys": [[0, 0, "smooth"], [0.4, 1, "smooth"], [0.9, 0]]},
+  {"on": "camera", "of": "push", "way": "add", "keys": [[0, 0, "smooth"], [0.42, -0.7, "in"], [0.56, 1.4, "out"], [1.1, 0]]},
+  {"on": "camera", "of": "shake", "way": "add", "keys": [[0.555, 0, "hold"], [0.56, 1.6, "out"], [1, 0]]}
+ ],
+ "cues": [
+  {"at": 0.56, "do": "land"}
+ ],
+ "stops": [
+  {"at": 0.565, "for": 0.09}
+ ]
+}

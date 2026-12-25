@@ -19,7 +19,8 @@ import type { Arm } from '../rules/wilds';
 import { STORE_AT, createCrowd, turnOf } from './crowd';
 import { TOWN, WOODS, createBoulders, createPaths } from './place';
 import { BELLS, VARIETY, bellShape, greenShape, raisedShape, shapeOf, storeShapes, type Shape } from './shapes';
-import { createTrail, type Trail } from './trail';
+import { CAT, DOG } from './kin';
+import { createTrail, type Noise, type Trail } from './trail';
 import { createView } from './view';
 
 export interface Pictures { hero: THREE.Texture; banks: THREE.Texture; mochi: THREE.Texture; meadow: THREE.Texture; dirt: THREE.Texture; stone: THREE.Texture }
@@ -31,7 +32,8 @@ export async function loadPictures(base: string): Promise<Pictures> {
     if (tile) texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
     return texture;
   };
-  const [hero, banks, mochi, meadow, dirt, stoneTile] = await Promise.all([get('furrow/v1/hero-walk'), get('furrow/v1/banks-walk'), get('furrow/v1/mochi-sit'), get('furrow3d/v1/meadow', true), get('furrow3d/v1/dirt', true), get('furrow3d/v1/stone', true)]);
+  const kin = async (url: string) => { const texture = await loader.loadAsync(url); texture.colorSpace = THREE.SRGBColorSpace; texture.anisotropy = 4; return texture; };
+  const [hero, banks, mochi, meadow, dirt, stoneTile] = await Promise.all([kin(DOG.picture), kin(CAT.picture), get('furrow/v1/mochi-sit'), get('furrow3d/v1/meadow', true), get('furrow3d/v1/dirt', true), get('furrow3d/v1/stone', true)]);
   return { hero, banks, mochi, meadow, dirt, stone: stoneTile };
 }
 
@@ -187,8 +189,8 @@ export function createStage(canvas: HTMLCanvasElement, pictures: Pictures, level
   scene.add(crowd.group);
   /* ---------- The road out of town ---------- */
   // Built the first time anyone sets out.
-  let trail: Trail | null = null, floats: HTMLElement | null = null;
-  const road = () => { if (!trail) { trail = createTrail({ pictures, sky, trees, timber, stonework, lamps, spec, calm }); trail.speak(floats); if (wide > 2) trail.frame(wide, tall, hidden, brow); } return trail; };
+  let trail: Trail | null = null, floats: HTMLElement | null = null, heard: (what: Noise) => void = () => {};
+  const road = () => { if (!trail) { trail = createTrail({ pictures, sky, trees, timber, stonework, lamps, spec, calm }); trail.speak(floats); trail.heed(what => heard(what)); if (wide > 2) trail.frame(wide, tall, hidden, brow); } return trail; };
   /** Which of the two is on show. The other one keeps still. */
   function follow(on: boolean) {
     if (on === !!trail?.on) return;
@@ -367,6 +369,8 @@ export function createStage(canvas: HTMLCanvasElement, pictures: Pictures, level
   function draw() {
     if (!town) return;
     renderer.info.reset();
+    // three.js skips what moved in a crowd on the frame after shadows were drawn, because its own frame count has not turned over yet. Turn it over here.
+    renderer.info.render.frame++;
     const { mirror, shade } = pace.now;
     if (trail?.on) { renderer.shadowMap.needsUpdate = drawn++ % shade === 0; finish.render(trail.scene, trail.camera, trail.tone(), spec.corners && pace.now.corners); return; }
     water.reflect(mirror ? Math.min(2, shade) : 0);
@@ -411,6 +415,7 @@ export function createStage(canvas: HTMLCanvasElement, pictures: Pictures, level
     /** What the last beat on the road did, or nothing to set it out as it stands. */
     travel(trip: Trip, now: Town, beats: Beat[] | null) { const way = road(); if (beats) way.play(trip, now, beats); else way.sync(trip, now); },
     lift(arm: Arm, who?: number) { if (town) trail?.nod(arm, town, who); }, horn() { trail?.horn(); }, pinFoe: (el: HTMLElement, at: number, ours = false) => road().pin(el, at, ours), speak(el: HTMLElement | null) { floats = el; trail?.speak(el); },
+    /** Told of every sound on the road at the moment it is made. */ heed(to: (what: Noise) => void) { heard = to; },
     /** Turning and closing in goes to whichever of the two is on show. */
     look: { grab(on: boolean) { (trail?.on ? trail.view : view).grab(on); }, drag(dx: number, dy: number) { (trail?.on ? trail.view : view).drag(dx, dy); }, zoom(by: number, x?: number, y?: number) { if (trail?.on) trail.view.zoom(by); else view.zoom(by, x, y); }, home() { (trail?.on ? trail.view : view).home(); } },
     start() { frame = requestAnimationFrame(tick); },

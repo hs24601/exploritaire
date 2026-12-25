@@ -1,0 +1,19 @@
+{
+ "format": "motion/1",
+ "id": "flinch",
+ "name": "A blow lands",
+ "cast": {"who": "The one struck"},
+ "parts": [
+  {"id": "all", "length": 0.5}
+ ],
+ "tracks": [
+  {"on": "who", "of": "x", "way": "add", "keys": [[0, 0, "out"], [0.07, -0.26, "smooth"], [0.42, 0]]},
+  {"on": "who", "of": "r", "way": "add", "keys": [[0, 0, "out"], [0.06, -9, "smooth"], [0.4, 0]]},
+  {"on": "who", "of": "sx", "way": "times", "keys": [[0, 1, "out"], [0.04, 0.88, "back"], [0.3, 1]]},
+  {"on": "who", "of": "sy", "way": "times", "keys": [[0, 1, "out"], [0.04, 1.08, "back"], [0.3, 1]]},
+  {"on": "who", "of": "flash", "keys": [[0, 1, "hold"], [0.03, 1, "out"], [0.13, 0]]}
+ ],
+ "stops": [
+  {"at": 0.04, "for": 0.05}
+ ]
+}

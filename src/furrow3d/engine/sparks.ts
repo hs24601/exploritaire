@@ -10,7 +10,8 @@ export interface Burst { n: number; colours: string[]; size?: [number, number]; 
 const MAX = 1500;
 
 export function createSparks() {
-  const group = new THREE.Group(), geometry = new THREE.BufferGeometry();
+  /** sky: petals, fireflies and rain, which only belong under the open sky. */
+  const group = new THREE.Group(), sky = new THREE.Group(), geometry = new THREE.BufferGeometry(); group.add(sky);
   const position = new Float32Array(MAX * 3), colour = new Float32Array(MAX * 3), look = new Float32Array(MAX * 4);
   geometry.setAttribute('position', new THREE.BufferAttribute(position, 3).setUsage(THREE.DynamicDrawUsage));
   geometry.setAttribute('aColour', new THREE.BufferAttribute(colour, 3).setUsage(THREE.DynamicDrawUsage));
@@ -121,7 +122,7 @@ export function createSparks() {
       }`,
   }));
   drifting.frustumCulled = false; drifting.renderOrder = 7; drifting.layers.set(1);
-  group.add(drifting);
+  sky.add(drifting);
 
   /* Rain, as short streaks. */
   const drops = 1300, line = new Float32Array(drops * 2 * 4);
@@ -135,7 +136,7 @@ export function createSparks() {
     fragmentShader: 'varying float vA; uniform vec3 uHorizon; void main() { gl_FragColor = vec4(uHorizon * 1.2 + .15, vA);' + SHOWN + '}',
   }));
   rain.frustumCulled = false; rain.renderOrder = 8; rain.layers.set(1);
-  group.add(rain);
+  sky.add(rain);
 
   /* The ribbon behind the farmer. */
   const LONG = 54, strands = 3, ribbon = new THREE.BufferGeometry(), rp = new Float32Array(strands * LONG * 2 * 3), ra = new Float32Array(strands * LONG * 2 * 2), ri: number[] = [];
@@ -168,7 +169,7 @@ export function createSparks() {
     }
     ribbon.attributes.position.needsUpdate = true;
   }
-  return { group, burst, update(dt: number) { update(dt); rain.visible = U.uWet.value > 0.03; }, trail, resize(tall: number, fov: number) { scale.value = tall / (2 * Math.tan(fov * Math.PI / 360)); } };
+  return { group, sky, burst, update(dt: number) { update(dt); rain.visible = U.uWet.value > 0.03; }, trail, resize(tall: number, fov: number) { scale.value = tall / (2 * Math.tan(fov * Math.PI / 360)); } };
 }
 export type Sparks = ReturnType<typeof createSparks>;
 
